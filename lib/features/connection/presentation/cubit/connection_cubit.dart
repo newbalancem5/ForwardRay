@@ -115,17 +115,28 @@ class ConnectionCubit extends Cubit<ConnectionUiState> {
     try {
       await _connect(node, _settings.settings);
       _startMonitor();
-      emit(state.copyWith(status: ConnectionStatus.connected, clearError: true));
+      emit(state.copyWith(
+        status: ConnectionStatus.connected,
+        connectedAt: DateTime.now(),
+        clearError: true,
+      ));
     } on CoreNotFoundFailure {
       emit(state.copyWith(
           status: ConnectionStatus.error,
           error: 'CORE_NOT_FOUND',
-          coreInstalled: false));
+          coreInstalled: false,
+          clearConnectedAt: true));
     } on Failure catch (f) {
-      emit(state.copyWith(status: ConnectionStatus.error, error: f.message));
+      emit(state.copyWith(
+          status: ConnectionStatus.error,
+          error: f.message,
+          clearConnectedAt: true));
       await _safeStop();
     } catch (e) {
-      emit(state.copyWith(status: ConnectionStatus.error, error: '$e'));
+      emit(state.copyWith(
+          status: ConnectionStatus.error,
+          error: '$e',
+          clearConnectedAt: true));
       await _safeStop();
     }
   }
@@ -136,6 +147,7 @@ class ConnectionCubit extends Cubit<ConnectionUiState> {
       status: ConnectionStatus.disconnected,
       traffic: TrafficSample.zero,
       clearError: true,
+      clearConnectedAt: true,
     ));
   }
 

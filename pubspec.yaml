@@ -1,8 +1,8 @@
 name: forwardray
 description: "ForwardRay — simple and beautiful v2ray/sing-box client for Windows and macOS."
-publish_to: 'none'
+publish_to: "none"
 
-version: 1.0.0+1
+version: 1.0.3+3
 
 environment:
   sdk: ^3.12.1

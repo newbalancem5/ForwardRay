@@ -9,6 +9,7 @@ class ConnectionUiState extends Equatable {
     this.coreInstalled = false,
     this.coreDownloading = false,
     this.coreDownloadProgress = 0,
+    this.connectedAt,
   });
 
   final ConnectionStatus status;
@@ -19,6 +20,10 @@ class ConnectionUiState extends Equatable {
   final bool coreDownloading;
   final double coreDownloadProgress;
 
+  /// When the active session was established, for uptime display. Null unless
+  /// [status] is connected.
+  final DateTime? connectedAt;
+
   ConnectionUiState copyWith({
     ConnectionStatus? status,
     String? error,
@@ -28,6 +33,8 @@ class ConnectionUiState extends Equatable {
     bool? coreInstalled,
     bool? coreDownloading,
     double? coreDownloadProgress,
+    DateTime? connectedAt,
+    bool clearConnectedAt = false,
   }) =>
       ConnectionUiState(
         status: status ?? this.status,
@@ -37,6 +44,7 @@ class ConnectionUiState extends Equatable {
         coreInstalled: coreInstalled ?? this.coreInstalled,
         coreDownloading: coreDownloading ?? this.coreDownloading,
         coreDownloadProgress: coreDownloadProgress ?? this.coreDownloadProgress,
+        connectedAt: clearConnectedAt ? null : (connectedAt ?? this.connectedAt),
       );
 
   @override
@@ -48,5 +56,6 @@ class ConnectionUiState extends Equatable {
         coreInstalled,
         coreDownloading,
         coreDownloadProgress,
+        connectedAt,
       ];
 }
