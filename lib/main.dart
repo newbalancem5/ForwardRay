@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
 import 'core/di/injector.dart';
 import 'core/network/ca_http_overrides.dart';
+import 'features/connection/data/datasources/system_proxy_manager.dart';
 import 'features/connection/presentation/cubit/connection_cubit.dart';
 import 'features/proxy/presentation/cubit/nodes_cubit.dart';
 import 'features/settings/presentation/cubit/settings_cubit.dart';
@@ -16,6 +19,14 @@ Future<void> main() async {
   await CaHttpOverrides.install();
 
   await configureDependencies();
+
+  // Heal a system proxy left over from a previous hard exit (crash/force-quit/
+  // power loss) before we do anything else — otherwise the machine keeps
+  // routing every app through a dead 127.0.0.1 proxy. Also revert it if the
+  // process is terminated by a signal.
+  final systemProxy = getIt<SystemProxyManager>();
+  await systemProxy.restore();
+  _installProxyCleanupHandlers(systemProxy);
 
   // Load persisted state before the first frame (theme/locale depend on it).
   await getIt<SettingsCubit>().load();
@@ -40,4 +51,24 @@ Future<void> main() async {
   await getIt<ConnectionCubit>().init();
 
   runApp(const ForwardRayApp());
+}
+
+/// Best-effort revert of the system proxy if the process is killed by a signal
+/// (e.g. `kill`, terminal Ctrl-C). SIGKILL and hard power loss can't be caught
+/// — those are covered by [SystemProxyManager.restore] on the next launch.
+void _installProxyCleanupHandlers(SystemProxyManager systemProxy) {
+  final signals = <ProcessSignal>[
+    ProcessSignal.sigint,
+    if (!Platform.isWindows) ProcessSignal.sigterm,
+  ];
+  for (final sig in signals) {
+    try {
+      sig.watch().listen((_) {
+        systemProxy.disableSync();
+        exit(0);
+      });
+    } catch (_) {
+      // Some signals aren't watchable on every platform; ignore.
+    }
+  }
 }

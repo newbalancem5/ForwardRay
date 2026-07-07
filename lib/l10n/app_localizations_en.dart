@@ -57,6 +57,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noServerSelected => 'No server selected';
 
   @override
+  String get selectServer => 'Select server';
+
+  @override
+  String get tapToChangeServer => 'Tap to change';
+
+  @override
   String get uploadSpeed => 'Upload';
 
   @override

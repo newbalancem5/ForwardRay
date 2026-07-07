@@ -55,7 +55,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => const TcpPinger())
     ..registerLazySingleton(() => NodeLocalDataSource(getIt()))
     ..registerLazySingleton(() => const ConfigBuilder())
-    ..registerLazySingleton(() => const SystemProxyManager())
+    ..registerLazySingleton(() => SystemProxyManager())
     ..registerLazySingleton(() => SingBoxProcess(getIt()))
     ..registerLazySingleton(() => CoreDownloader(getIt()))
     ..registerLazySingleton(() => SubscriptionLocalDataSource(getIt()))

@@ -57,6 +57,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noServerSelected => 'Сервер не выбран';
 
   @override
+  String get selectServer => 'Выберите сервер';
+
+  @override
+  String get tapToChangeServer => 'Нажмите, чтобы сменить';
+
+  @override
   String get uploadSpeed => 'Отдача';
 
   @override

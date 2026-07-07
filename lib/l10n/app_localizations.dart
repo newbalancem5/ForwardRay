@@ -194,6 +194,18 @@ abstract class AppLocalizations {
   /// **'No server selected'**
   String get noServerSelected;
 
+  /// No description provided for @selectServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Select server'**
+  String get selectServer;
+
+  /// No description provided for @tapToChangeServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to change'**
+  String get tapToChangeServer;
+
   /// No description provided for @uploadSpeed.
   ///
   /// In en, this message translates to:

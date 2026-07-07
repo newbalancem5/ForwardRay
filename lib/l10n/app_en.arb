@@ -19,6 +19,8 @@
 
   "selectedServer": "Selected server",
   "noServerSelected": "No server selected",
+  "selectServer": "Select server",
+  "tapToChangeServer": "Tap to change",
   "uploadSpeed": "Upload",
   "downloadSpeed": "Download",
   "totalUp": "Total up",

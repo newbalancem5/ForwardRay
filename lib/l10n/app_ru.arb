@@ -19,6 +19,8 @@
 
   "selectedServer": "Выбранный сервер",
   "noServerSelected": "Сервер не выбран",
+  "selectServer": "Выберите сервер",
+  "tapToChangeServer": "Нажмите, чтобы сменить",
   "uploadSpeed": "Отдача",
   "downloadSpeed": "Загрузка",
   "totalUp": "Всего отдано",
