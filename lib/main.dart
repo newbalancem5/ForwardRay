@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:l/l.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
 import 'core/di/injector.dart';
 import 'core/network/ca_http_overrides.dart';
+import 'core/storage/app_paths.dart';
+import 'core/utils/file_logger.dart';
 import 'features/connection/data/datasources/system_proxy_manager.dart';
 import 'features/connection/presentation/cubit/connection_cubit.dart';
 import 'features/proxy/presentation/cubit/nodes_cubit.dart';
@@ -19,6 +22,9 @@ Future<void> main() async {
   await CaHttpOverrides.install();
 
   await configureDependencies();
+
+  FileLogger.attach(getIt<AppPaths>().file('app.log').path);
+  l.i('app started');
 
   // Heal a system proxy left over from a previous hard exit (crash/force-quit/
   // power loss) before we do anything else — otherwise the machine keeps

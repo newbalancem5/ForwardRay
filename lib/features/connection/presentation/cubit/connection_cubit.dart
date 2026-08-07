@@ -151,11 +151,30 @@ class ConnectionCubit extends Cubit<ConnectionUiState> {
     ));
   }
 
+  bool _reconnecting = false;
+  bool _reconnectQueued = false;
+
   /// Re-applies the connection (e.g. after switching node or settings).
+  ///
+  /// Concurrent calls (rapid setting toggles) are coalesced: one runs, the
+  /// rest collapse into a single follow-up so the final config always wins —
+  /// interleaved disconnect/connect pairs used to race each other.
   Future<void> reconnectIfActive() async {
     if (!isConnected && state.status != ConnectionStatus.connecting) return;
-    await disconnect();
-    await connect();
+    if (_reconnecting) {
+      _reconnectQueued = true;
+      return;
+    }
+    _reconnecting = true;
+    try {
+      do {
+        _reconnectQueued = false;
+        await disconnect();
+        await connect();
+      } while (_reconnectQueued);
+    } finally {
+      _reconnecting = false;
+    }
   }
 
   void _startMonitor() {

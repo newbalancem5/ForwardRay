@@ -191,7 +191,100 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get blockAdsDesc =>
-      'Drop known ad/tracker domains (downloads rule database)';
+      'Drop known ad/tracker domains (rule list is fetched through the proxy on connect)';
+
+  @override
+  String get routingRules => 'Custom rules';
+
+  @override
+  String get routingRulesDesc => 'Applied top to bottom in Rule based mode';
+
+  @override
+  String get rulesPresets => 'Presets';
+
+  @override
+  String get presetRussia => 'Russia — RU sites bypass the proxy';
+
+  @override
+  String get presetChina => 'China — CN sites bypass the proxy';
+
+  @override
+  String get importRules => 'Import';
+
+  @override
+  String get importRulesTitle => 'Import rules';
+
+  @override
+  String get importRulesHint =>
+      'Paste a JSON rules array or a happ://routing/… link';
+
+  @override
+  String rulesAdded(int count) {
+    return '$count rule(s) added';
+  }
+
+  @override
+  String get rulesImportFailed => 'Couldn\'t parse any rules';
+
+  @override
+  String get copyRulesJson => 'Copy as JSON';
+
+  @override
+  String get rulesCopied => 'Rules copied to clipboard';
+
+  @override
+  String get noRules => 'No custom rules yet. Import rules or apply a preset.';
+
+  @override
+  String get rulesInactiveHint =>
+      'Rules apply only in \"Rule based\" mode — select it above';
+
+  @override
+  String get deleteRule => 'Delete rule';
+
+  @override
+  String get perAppTitle => 'Per-app VPN';
+
+  @override
+  String get perAppDesc => 'Which applications go through the VPN';
+
+  @override
+  String get perAppModeOff => 'All apps';
+
+  @override
+  String get perAppModeInclude => 'Only selected';
+
+  @override
+  String get perAppModeExclude => 'All except selected';
+
+  @override
+  String get perAppNote =>
+      'Applies to apps that use the system proxy. Command-line tools that ignore proxy settings bypass the VPN either way.';
+
+  @override
+  String get addApp => 'Add app';
+
+  @override
+  String get selectApps => 'Select apps';
+
+  @override
+  String get runningAppsEmpty =>
+      'Couldn\'t list running apps — enter a process name below';
+
+  @override
+  String get processNameHint => 'Process name, e.g. Telegram or chrome.exe';
+
+  @override
+  String get noAppsAdded => 'No apps added yet';
+
+  @override
+  String get outboundProxy => 'Proxy';
+
+  @override
+  String get outboundDirect => 'Direct';
+
+  @override
+  String get outboundBlock => 'Block';
 
   @override
   String get settingsGeneral => 'General';

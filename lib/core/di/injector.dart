@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import '../../features/connection/data/datasources/clash_api_client.dart';
 import '../../features/connection/data/datasources/config_builder.dart';
 import '../../features/connection/data/datasources/core_downloader.dart';
+import '../../features/connection/data/datasources/ruleset_manager.dart';
 import '../../features/connection/data/datasources/singbox_process.dart';
 import '../../features/connection/data/datasources/system_proxy_manager.dart';
 import '../../features/connection/data/repositories/connection_repository_impl.dart';
@@ -24,6 +25,8 @@ import '../../features/proxy/domain/usecases/get_nodes.dart';
 import '../../features/proxy/domain/usecases/measure_latency.dart';
 import '../../features/proxy/domain/usecases/rename_node.dart';
 import '../../features/proxy/presentation/cubit/nodes_cubit.dart';
+import '../../features/settings/data/datasources/routing_import_parser.dart';
+import '../../features/settings/data/datasources/running_apps_lister.dart';
 import '../../features/settings/data/datasources/settings_local_datasource.dart';
 import '../../features/settings/data/repositories/settings_repository_impl.dart';
 import '../../features/settings/domain/repositories/settings_repository.dart';
@@ -58,8 +61,11 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => SystemProxyManager())
     ..registerLazySingleton(() => SingBoxProcess(getIt()))
     ..registerLazySingleton(() => CoreDownloader(getIt()))
+    ..registerLazySingleton(() => RuleSetManager(getIt()))
     ..registerLazySingleton(() => SubscriptionLocalDataSource(getIt()))
     ..registerLazySingleton(() => const SubscriptionRemoteDataSource())
+    ..registerLazySingleton(() => const RoutingImportParser())
+    ..registerLazySingleton(() => const RunningAppsLister())
     ..registerLazySingleton(() => SettingsLocalDataSource(getIt()));
 
   // Used directly by the connection repository, registered for completeness.
@@ -80,6 +86,7 @@ Future<void> configureDependencies() async {
           configBuilder: getIt(),
           systemProxy: getIt(),
           coreDownloader: getIt(),
+          ruleSets: getIt(),
         ))
     ..registerLazySingleton<SubscriptionRepository>(
         () => SubscriptionRepositoryImpl(
@@ -122,6 +129,8 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => SettingsCubit(
           getSettings: getIt(),
           saveSettings: getIt(),
+          rulesParser: getIt(),
+          appsLister: getIt(),
         ))
     ..registerLazySingleton(() => NodesCubit(
           getNodes: getIt(),

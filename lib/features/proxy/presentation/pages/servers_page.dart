@@ -31,7 +31,7 @@ class ServersPage extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final text = await showDialog<String>(
       context: context,
-      builder: (_) => _TextPromptDialog(
+      builder: (_) => TextPromptDialog(
         title: l.addFromLink,
         confirmLabel: l.add,
         hint: l.pasteLinkHint,
@@ -163,7 +163,7 @@ class _NodeCard extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => _TextPromptDialog(
+      builder: (_) => TextPromptDialog(
         title: l.renameServer,
         confirmLabel: l.save,
         hint: node.displayServer,
@@ -374,73 +374,6 @@ class _LatencyIndicator extends StatelessWidget {
             color: color,
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// Reusable text-input dialog that owns its controller (disposed with the
-/// dialog route). Returns the entered text via Navigator.pop, or null on cancel.
-class _TextPromptDialog extends StatefulWidget {
-  const _TextPromptDialog({
-    required this.title,
-    required this.confirmLabel,
-    this.hint,
-    this.initialValue = '',
-    this.minLines = 1,
-    this.maxLines = 1,
-    this.width = 360,
-  });
-
-  final String title;
-  final String confirmLabel;
-  final String? hint;
-  final String initialValue;
-  final int minLines;
-  final int maxLines;
-  final double width;
-
-  @override
-  State<_TextPromptDialog> createState() => _TextPromptDialogState();
-}
-
-class _TextPromptDialogState extends State<_TextPromptDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initialValue);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _confirm() => Navigator.of(context).pop(_controller.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final singleLine = widget.maxLines == 1;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: widget.width,
-        child: TextField(
-          controller: _controller,
-          autofocus: true,
-          minLines: widget.minLines,
-          maxLines: widget.maxLines,
-          textInputAction:
-              singleLine ? TextInputAction.done : TextInputAction.newline,
-          onSubmitted: singleLine ? (_) => _confirm() : null,
-          decoration: InputDecoration(hintText: widget.hint),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.cancel),
-        ),
-        FilledButton(onPressed: _confirm, child: Text(widget.confirmLabel)),
       ],
     );
   }

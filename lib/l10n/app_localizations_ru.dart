@@ -191,7 +191,101 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get blockAdsDesc =>
-      'Отбрасывать рекламные/трекерные домены (скачает базу правил)';
+      'Отбрасывать рекламные/трекерные домены (база правил скачивается через прокси при подключении)';
+
+  @override
+  String get routingRules => 'Свои правила';
+
+  @override
+  String get routingRulesDesc =>
+      'Применяются сверху вниз в режиме «По правилам»';
+
+  @override
+  String get rulesPresets => 'Пресеты';
+
+  @override
+  String get presetRussia => 'Россия — RU-сайты мимо прокси';
+
+  @override
+  String get presetChina => 'Китай — CN-сайты мимо прокси';
+
+  @override
+  String get importRules => 'Импорт';
+
+  @override
+  String get importRulesTitle => 'Импорт правил';
+
+  @override
+  String get importRulesHint =>
+      'Вставьте JSON-массив правил или ссылку happ://routing/…';
+
+  @override
+  String rulesAdded(int count) {
+    return 'Добавлено правил: $count';
+  }
+
+  @override
+  String get rulesImportFailed => 'Не удалось распознать правила';
+
+  @override
+  String get copyRulesJson => 'Скопировать как JSON';
+
+  @override
+  String get rulesCopied => 'Правила скопированы в буфер обмена';
+
+  @override
+  String get noRules => 'Правил пока нет. Импортируйте или примените пресет.';
+
+  @override
+  String get rulesInactiveHint =>
+      'Правила действуют только в режиме «По правилам» — выберите его выше';
+
+  @override
+  String get deleteRule => 'Удалить правило';
+
+  @override
+  String get perAppTitle => 'VPN по приложениям';
+
+  @override
+  String get perAppDesc => 'Какие приложения работают через VPN';
+
+  @override
+  String get perAppModeOff => 'Все приложения';
+
+  @override
+  String get perAppModeInclude => 'Только выбранные';
+
+  @override
+  String get perAppModeExclude => 'Все, кроме выбранных';
+
+  @override
+  String get perAppNote =>
+      'Действует на приложения, использующие системный прокси. Консольные утилиты, игнорирующие настройки прокси, в любом случае идут мимо VPN.';
+
+  @override
+  String get addApp => 'Добавить приложение';
+
+  @override
+  String get selectApps => 'Выберите приложения';
+
+  @override
+  String get runningAppsEmpty =>
+      'Не удалось получить список приложений — введите имя процесса ниже';
+
+  @override
+  String get processNameHint => 'Имя процесса, напр. Telegram или chrome.exe';
+
+  @override
+  String get noAppsAdded => 'Приложения не добавлены';
+
+  @override
+  String get outboundProxy => 'Прокси';
+
+  @override
+  String get outboundDirect => 'Напрямую';
+
+  @override
+  String get outboundBlock => 'Блокировать';
 
   @override
   String get settingsGeneral => 'Общие';

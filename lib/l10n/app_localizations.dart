@@ -437,8 +437,182 @@ abstract class AppLocalizations {
   /// No description provided for @blockAdsDesc.
   ///
   /// In en, this message translates to:
-  /// **'Drop known ad/tracker domains (downloads rule database)'**
+  /// **'Drop known ad/tracker domains (rule list is fetched through the proxy on connect)'**
   String get blockAdsDesc;
+
+  /// No description provided for @routingRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom rules'**
+  String get routingRules;
+
+  /// No description provided for @routingRulesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied top to bottom in Rule based mode'**
+  String get routingRulesDesc;
+
+  /// No description provided for @rulesPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'Presets'**
+  String get rulesPresets;
+
+  /// No description provided for @presetRussia.
+  ///
+  /// In en, this message translates to:
+  /// **'Russia — RU sites bypass the proxy'**
+  String get presetRussia;
+
+  /// No description provided for @presetChina.
+  ///
+  /// In en, this message translates to:
+  /// **'China — CN sites bypass the proxy'**
+  String get presetChina;
+
+  /// No description provided for @importRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get importRules;
+
+  /// No description provided for @importRulesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import rules'**
+  String get importRulesTitle;
+
+  /// No description provided for @importRulesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a JSON rules array or a happ://routing/… link'**
+  String get importRulesHint;
+
+  /// No description provided for @rulesAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} rule(s) added'**
+  String rulesAdded(int count);
+
+  /// No description provided for @rulesImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t parse any rules'**
+  String get rulesImportFailed;
+
+  /// No description provided for @copyRulesJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy as JSON'**
+  String get copyRulesJson;
+
+  /// No description provided for @rulesCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules copied to clipboard'**
+  String get rulesCopied;
+
+  /// No description provided for @noRules.
+  ///
+  /// In en, this message translates to:
+  /// **'No custom rules yet. Import rules or apply a preset.'**
+  String get noRules;
+
+  /// No description provided for @rulesInactiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules apply only in \"Rule based\" mode — select it above'**
+  String get rulesInactiveHint;
+
+  /// No description provided for @deleteRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete rule'**
+  String get deleteRule;
+
+  /// No description provided for @perAppTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-app VPN'**
+  String get perAppTitle;
+
+  /// No description provided for @perAppDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Which applications go through the VPN'**
+  String get perAppDesc;
+
+  /// No description provided for @perAppModeOff.
+  ///
+  /// In en, this message translates to:
+  /// **'All apps'**
+  String get perAppModeOff;
+
+  /// No description provided for @perAppModeInclude.
+  ///
+  /// In en, this message translates to:
+  /// **'Only selected'**
+  String get perAppModeInclude;
+
+  /// No description provided for @perAppModeExclude.
+  ///
+  /// In en, this message translates to:
+  /// **'All except selected'**
+  String get perAppModeExclude;
+
+  /// No description provided for @perAppNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to apps that use the system proxy. Command-line tools that ignore proxy settings bypass the VPN either way.'**
+  String get perAppNote;
+
+  /// No description provided for @addApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add app'**
+  String get addApp;
+
+  /// No description provided for @selectApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Select apps'**
+  String get selectApps;
+
+  /// No description provided for @runningAppsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t list running apps — enter a process name below'**
+  String get runningAppsEmpty;
+
+  /// No description provided for @processNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Process name, e.g. Telegram or chrome.exe'**
+  String get processNameHint;
+
+  /// No description provided for @noAppsAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps added yet'**
+  String get noAppsAdded;
+
+  /// No description provided for @outboundProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy'**
+  String get outboundProxy;
+
+  /// No description provided for @outboundDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get outboundDirect;
+
+  /// No description provided for @outboundBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get outboundBlock;
 
   /// No description provided for @settingsGeneral.
   ///
