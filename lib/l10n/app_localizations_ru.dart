@@ -269,6 +269,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get selectApps => 'Выберите приложения';
 
   @override
+  String get searchApps => 'Поиск приложений…';
+
+  @override
   String get runningAppsEmpty =>
       'Не удалось получить список приложений — введите имя процесса ниже';
 

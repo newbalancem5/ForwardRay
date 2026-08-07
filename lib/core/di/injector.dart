@@ -25,6 +25,7 @@ import '../../features/proxy/domain/usecases/get_nodes.dart';
 import '../../features/proxy/domain/usecases/measure_latency.dart';
 import '../../features/proxy/domain/usecases/rename_node.dart';
 import '../../features/proxy/presentation/cubit/nodes_cubit.dart';
+import '../../features/settings/data/datasources/app_icon_loader.dart';
 import '../../features/settings/data/datasources/routing_import_parser.dart';
 import '../../features/settings/data/datasources/running_apps_lister.dart';
 import '../../features/settings/data/datasources/settings_local_datasource.dart';
@@ -66,6 +67,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => const SubscriptionRemoteDataSource())
     ..registerLazySingleton(() => const RoutingImportParser())
     ..registerLazySingleton(() => const RunningAppsLister())
+    ..registerLazySingleton(() => AppIconLoader(getIt()))
     ..registerLazySingleton(() => SettingsLocalDataSource(getIt()));
 
   // Used directly by the connection repository, registered for completeness.
@@ -131,6 +133,7 @@ Future<void> configureDependencies() async {
           saveSettings: getIt(),
           rulesParser: getIt(),
           appsLister: getIt(),
+          iconLoader: getIt(),
         ))
     ..registerLazySingleton(() => NodesCubit(
           getNodes: getIt(),

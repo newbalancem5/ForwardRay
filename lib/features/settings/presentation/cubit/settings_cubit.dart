@@ -2,6 +2,7 @@ import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/datasources/app_icon_loader.dart';
 import '../../data/datasources/routing_import_parser.dart';
 import '../../data/datasources/running_apps_lister.dart';
 import '../../domain/entities/app_settings.dart';
@@ -18,16 +19,19 @@ class SettingsCubit extends Cubit<SettingsState> {
     required SaveSettings saveSettings,
     RoutingImportParser rulesParser = const RoutingImportParser(),
     RunningAppsLister appsLister = const RunningAppsLister(),
+    AppIconLoader? iconLoader,
   })  : _getSettings = getSettings,
         _saveSettings = saveSettings,
         _rulesParser = rulesParser,
         _appsLister = appsLister,
+        _iconLoader = iconLoader,
         super(const SettingsState(AppSettings()));
 
   final GetSettings _getSettings;
   final SaveSettings _saveSettings;
   final RoutingImportParser _rulesParser;
   final RunningAppsLister _appsLister;
+  final AppIconLoader? _iconLoader;
 
   Future<void> load() async {
     emit(SettingsState(await _getSettings()));
@@ -89,4 +93,8 @@ class SettingsCubit extends Cubit<SettingsState> {
 
   /// Running applications for the per-app picker.
   Future<List<String>> listRunningApps() => _appsLister.list();
+
+  /// PNG path of an app's icon, or null when unavailable.
+  Future<String?> appIcon(String entry) =>
+      _iconLoader?.pngFor(entry) ?? Future.value(null);
 }

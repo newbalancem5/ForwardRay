@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -327,6 +329,7 @@ class RoutingPage extends StatelessWidget {
                           children: [
                             for (final app in settings.perAppApps)
                               InputChip(
+                                avatar: _AppIcon(entry: app, size: 18),
                                 label: Text(RunningAppsLister.label(app)),
                                 tooltip: app,
                                 onDeleted: () => _save(
@@ -383,6 +386,7 @@ class _AppPickerDialog extends StatefulWidget {
 class _AppPickerDialogState extends State<_AppPickerDialog> {
   final _selected = <String>{};
   final _manual = TextEditingController();
+  final _search = TextEditingController();
   List<String>? _apps;
 
   @override
@@ -391,11 +395,13 @@ class _AppPickerDialogState extends State<_AppPickerDialog> {
     widget.candidates.then((apps) {
       if (mounted) setState(() => _apps = apps);
     });
+    _search.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _manual.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -406,20 +412,45 @@ class _AppPickerDialogState extends State<_AppPickerDialog> {
     Navigator.of(context).pop(result);
   }
 
+  List<String> _filtered(List<String> apps) {
+    final q = _search.text.trim().toLowerCase();
+    if (q.isEmpty) return apps;
+    return apps
+        .where((a) => RunningAppsLister.label(a).toLowerCase().contains(q))
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final apps = _apps;
+    final shown = apps == null ? null : _filtered(apps);
     return AlertDialog(
       title: Text(l.selectApps),
       content: SizedBox(
         width: 420,
-        height: 400,
+        height: 440,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            TextField(
+              controller: _search,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: l.searchApps,
+                prefixIcon: const Icon(Icons.search, size: 20),
+                isDense: true,
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear, size: 18),
+                        onPressed: () => _search.clear(),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 8),
             Expanded(
-              child: switch (apps) {
+              child: switch (shown) {
                 null => const Center(child: CircularProgressIndicator()),
                 [] => Center(
                     child: Text(
@@ -431,9 +462,9 @@ class _AppPickerDialogState extends State<_AppPickerDialog> {
                     ),
                   ),
                 _ => ListView.builder(
-                    itemCount: apps.length,
+                    itemCount: shown.length,
                     itemBuilder: (context, i) {
-                      final app = apps[i];
+                      final app = shown[i];
                       return CheckboxListTile(
                         dense: true,
                         controlAffinity: ListTileControlAffinity.leading,
@@ -444,6 +475,7 @@ class _AppPickerDialogState extends State<_AppPickerDialog> {
                               ? _selected.add(app)
                               : _selected.remove(app);
                         }),
+                        secondary: _AppIcon(entry: app, size: 26),
                         title: Text(RunningAppsLister.label(app)),
                       );
                     },
@@ -466,6 +498,41 @@ class _AppPickerDialogState extends State<_AppPickerDialog> {
         ),
         FilledButton(onPressed: _confirm, child: Text(l.add)),
       ],
+    );
+  }
+}
+
+/// App icon resolved through [SettingsCubit.appIcon]; falls back to a generic
+/// glyph while loading and when no icon can be extracted.
+class _AppIcon extends StatelessWidget {
+  const _AppIcon({required this.entry, required this.size});
+
+  final String entry;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Icon(
+      Icons.apps,
+      size: size,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return FutureBuilder<String?>(
+      future: context.read<SettingsCubit>().appIcon(entry),
+      builder: (context, snap) {
+        final path = snap.data;
+        if (path == null) return fallback;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.22),
+          child: Image.file(
+            File(path),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          ),
+        );
+      },
     );
   }
 }

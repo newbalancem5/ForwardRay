@@ -578,6 +578,12 @@ abstract class AppLocalizations {
   /// **'Select apps'**
   String get selectApps;
 
+  /// No description provided for @searchApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Search apps…'**
+  String get searchApps;
+
   /// No description provided for @runningAppsEmpty.
   ///
   /// In en, this message translates to:

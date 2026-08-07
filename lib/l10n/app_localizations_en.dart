@@ -268,6 +268,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get selectApps => 'Select apps';
 
   @override
+  String get searchApps => 'Search apps…';
+
+  @override
   String get runningAppsEmpty =>
       'Couldn\'t list running apps — enter a process name below';
 

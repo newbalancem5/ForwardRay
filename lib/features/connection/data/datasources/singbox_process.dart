@@ -132,5 +132,34 @@ class SingBoxProcess {
     proc.kill(ProcessSignal.sigkill);
   }
 
+  /// Immediate kill for signal handlers, where awaiting is not an option.
+  void stopSync() {
+    _process?.kill(ProcessSignal.sigkill);
+    _process = null;
+  }
+
+  /// Kills any sing-box left over from a previous run of this app — the app
+  /// can die without cleanup (crash, `flutter run` quit), and an orphaned
+  /// core keeps the local port busy and silently routes stale config.
+  /// Matches by our config path so other sing-box instances are untouched.
+  Future<void> killStray() async {
+    try {
+      if (Platform.isWindows) {
+        final path = _paths.configPath.replaceAll("'", "''");
+        await Process.run('powershell', [
+          '-NoProfile',
+          '-Command',
+          "Get-CimInstance Win32_Process -Filter \"Name='sing-box.exe'\" | "
+              "Where-Object { \$_.CommandLine -like '*$path*' } | "
+              'ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }',
+        ]);
+      } else {
+        await Process.run('pkill', ['-f', _paths.configPath]);
+      }
+    } catch (_) {
+      // best effort
+    }
+  }
+
   void dispose() => _logController.close();
 }
