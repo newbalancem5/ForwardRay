@@ -1,4 +1,5 @@
 import '../../domain/entities/app_settings.dart';
+import 'routing_rule_model.dart';
 
 extension AppSettingsMapper on AppSettings {
   Map<String, dynamic> toJson() => {
@@ -13,6 +14,9 @@ extension AppSettingsMapper on AppSettings {
         'routingMode': routingMode.name,
         'bypassLan': bypassLan,
         'blockAds': blockAds,
+        'customRules': customRules.map((r) => r.toJson()).toList(),
+        'perAppMode': perAppMode.name,
+        'perAppApps': perAppApps,
         'logLevel': logLevel,
         'selectedNodeId': selectedNodeId,
       };
@@ -33,6 +37,16 @@ AppSettings appSettingsFromJson(Map<String, dynamic> j) => AppSettings(
       ),
       bypassLan: j['bypassLan'] as bool? ?? true,
       blockAds: j['blockAds'] as bool? ?? false,
+      customRules: (j['customRules'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(routingRuleFromJson)
+              .toList() ??
+          const [],
+      perAppMode: PerAppMode.values.firstWhere(
+        (m) => m.name == j['perAppMode'],
+        orElse: () => PerAppMode.off,
+      ),
+      perAppApps: stringList(j['perAppApps']),
       logLevel: j['logLevel'] as String? ?? 'info',
       selectedNodeId: j['selectedNodeId'] as String?,
     );

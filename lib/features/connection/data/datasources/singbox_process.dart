@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../../core/storage/app_paths.dart';
@@ -94,16 +95,25 @@ class SingBoxProcess {
       return 'START_FAILED:$e';
     }
 
+    l.i('core: started (pid ${_process!.pid}, $binary)');
     final log = File(_paths.logPath).openWrite(mode: FileMode.write);
     void pipe(Stream<List<int>> s) =>
         s.transform(const SystemEncoding().decoder).listen((data) {
           log.write(data);
           _logController.add(data);
+          // Mirror problems into the app log so they aren't buried in
+          // core.log, which nobody opens.
+          for (final line in data.split('\n')) {
+            if (line.contains('FATAL') || line.contains('ERROR')) {
+              l.e('core: ${line.replaceAll(RegExp('\x1B\\[[0-9;]*m'), '').trim()}');
+            }
+          }
         });
     pipe(_process!.stdout);
     pipe(_process!.stderr);
     _process!.exitCode.then((code) {
       log.close();
+      l.i('core: exited with code $code');
       _logController.add('\n[core exited: $code]\n');
       _process = null;
     });
@@ -120,6 +130,35 @@ class SingBoxProcess {
       Future.delayed(const Duration(seconds: 3)),
     ]);
     proc.kill(ProcessSignal.sigkill);
+  }
+
+  /// Immediate kill for signal handlers, where awaiting is not an option.
+  void stopSync() {
+    _process?.kill(ProcessSignal.sigkill);
+    _process = null;
+  }
+
+  /// Kills any sing-box left over from a previous run of this app — the app
+  /// can die without cleanup (crash, `flutter run` quit), and an orphaned
+  /// core keeps the local port busy and silently routes stale config.
+  /// Matches by our config path so other sing-box instances are untouched.
+  Future<void> killStray() async {
+    try {
+      if (Platform.isWindows) {
+        final path = _paths.configPath.replaceAll("'", "''");
+        await Process.run('powershell', [
+          '-NoProfile',
+          '-Command',
+          "Get-CimInstance Win32_Process -Filter \"Name='sing-box.exe'\" | "
+              "Where-Object { \$_.CommandLine -like '*$path*' } | "
+              'ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }',
+        ]);
+      } else {
+        await Process.run('pkill', ['-f', _paths.configPath]);
+      }
+    } catch (_) {
+      // best effort
+    }
   }
 
   void dispose() => _logController.close();

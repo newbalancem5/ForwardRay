@@ -1,11 +1,15 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:l/l.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
 import 'core/di/injector.dart';
 import 'core/network/ca_http_overrides.dart';
+import 'core/storage/app_paths.dart';
+import 'core/utils/file_logger.dart';
+import 'features/connection/data/datasources/singbox_process.dart';
 import 'features/connection/data/datasources/system_proxy_manager.dart';
 import 'features/connection/presentation/cubit/connection_cubit.dart';
 import 'features/proxy/presentation/cubit/nodes_cubit.dart';
@@ -20,12 +24,16 @@ Future<void> main() async {
 
   await configureDependencies();
 
-  // Heal a system proxy left over from a previous hard exit (crash/force-quit/
-  // power loss) before we do anything else — otherwise the machine keeps
-  // routing every app through a dead 127.0.0.1 proxy. Also revert it if the
-  // process is terminated by a signal.
+  FileLogger.attach(getIt<AppPaths>().file('app.log').path);
+  l.i('app started');
+
+  // Heal state left over from a previous hard exit (crash/force-quit/power
+  // loss) before we do anything else: a system proxy pointing at a dead
+  // 127.0.0.1 port, and an orphaned core still routing stale config. Also
+  // clean both up if the process is terminated by a signal.
   final systemProxy = getIt<SystemProxyManager>();
   await systemProxy.restore();
+  await getIt<SingBoxProcess>().killStray();
   _installProxyCleanupHandlers(systemProxy);
 
   // Load persisted state before the first frame (theme/locale depend on it).
@@ -65,6 +73,7 @@ void _installProxyCleanupHandlers(SystemProxyManager systemProxy) {
     try {
       sig.watch().listen((_) {
         systemProxy.disableSync();
+        getIt<SingBoxProcess>().stopSync();
         exit(0);
       });
     } catch (_) {
