@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/common.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../settings/presentation/cubit/settings_cubit.dart';
 import '../../domain/entities/subscription.dart';
 import '../cubit/subscriptions_cubit.dart';
 
@@ -21,6 +23,39 @@ class SubscriptionsPage extends StatelessWidget {
         title: l.navSubscriptions,
         scrollable: false,
         actions: [
+          BlocSelector<SettingsCubit, SettingsState, int>(
+            selector: (s) => s.settings.subscriptionAutoUpdateHours,
+            builder: (context, hours) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${l.autoUpdateInterval}: ',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                DropdownButton<int>(
+                  value: const [0, 6, 12, 24, 72].contains(hours) ? hours : 24,
+                  underline: const SizedBox.shrink(),
+                  onChanged: (v) {
+                    if (v == null) return;
+                    final sc = context.read<SettingsCubit>();
+                    sc.save(sc.settings
+                        .copyWith(subscriptionAutoUpdateHours: v));
+                  },
+                  items: [
+                    DropdownMenuItem(value: 0, child: Text(l.autoUpdateOff)),
+                    DropdownMenuItem(value: 6, child: Text(l.everyHours(6))),
+                    DropdownMenuItem(value: 12, child: Text(l.everyHours(12))),
+                    DropdownMenuItem(value: 24, child: Text(l.everyHours(24))),
+                    DropdownMenuItem(value: 72, child: Text(l.everyHours(72))),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
           OutlinedButton.icon(
             onPressed: () => context.read<SubscriptionsCubit>().updateAll(),
             icon: const Icon(Icons.refresh),
@@ -192,8 +227,49 @@ class _SubscriptionCard extends StatelessWidget {
                       icon: Icons.schedule,
                       label: l.lastUpdated(date),
                     ),
+                    if (subscription.expireAt != null)
+                      _MetaChip(
+                        icon: Icons.event_outlined,
+                        color: subscription.isExpired
+                            ? theme.colorScheme.error
+                            : null,
+                        label: subscription.isExpired
+                            ? l.subscriptionExpired(
+                                _formatDateOnly(subscription.expireAt!),
+                              )
+                            : l.expiresOn(
+                                _formatDateOnly(subscription.expireAt!),
+                              ),
+                      ),
+                    if (subscription.remainingBytes != null)
+                      _MetaChip(
+                        icon: Icons.data_usage_outlined,
+                        label: l.trafficRemaining(
+                          formatBytes(subscription.remainingBytes!),
+                        ),
+                      ),
                   ],
                 ),
+                if (subscription.usageRatio != null &&
+                    subscription.usedBytes != null &&
+                    subscription.totalBytes != null) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: subscription.usageRatio!,
+                      minHeight: 5,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    l.trafficUsed(
+                      formatBytes(subscription.usedBytes!),
+                      formatBytes(subscription.totalBytes!),
+                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                ],
               ],
             ),
           ),
@@ -254,25 +330,31 @@ class _SubscriptionCard extends StatelessWidget {
     String two(int n) => n.toString().padLeft(2, '0');
     return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
   }
+
+  static String _formatDateOnly(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${d.year}-${two(d.month)}-${two(d.day)}';
+  }
 }
 
 class _MetaChip extends StatelessWidget {
-  const _MetaChip({required this.icon, required this.label});
+  const _MetaChip({required this.icon, required this.label, this.color});
 
   final IconData icon;
   final String label;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final c = color ?? Theme.of(context).colorScheme.onSurfaceVariant;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: muted),
+        Icon(icon, size: 14, color: c),
         const SizedBox(width: 4),
         Text(
           label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c),
         ),
       ],
     );

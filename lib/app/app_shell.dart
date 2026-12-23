@@ -6,7 +6,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../core/theme/app_theme.dart';
+import '../features/connection/presentation/connection_labels.dart';
+import '../features/connection/presentation/widgets/animated_power_button.dart';
+import '../core/di/injector.dart';
+import '../core/utils/single_instance_guard.dart';
 import '../core/utils/formatters.dart';
 import '../features/connection/domain/entities/connection_status.dart';
 import '../features/connection/presentation/cubit/connection_cubit.dart';
@@ -27,14 +30,14 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell>
-    with TrayListener, WindowListener {
+    with SingleTickerProviderStateMixin, TrayListener, WindowListener {
   int _index = 0;
 
   /// Ticks once a second while connected to refresh the tray uptime + speed.
   Timer? _trayTicker;
+  StreamSubscription<void>? _focusSub;
 
   static const _pages = [
-    HomePage(),
     ServersPage(),
     SubscriptionsPage(),
     RoutingPage(),
@@ -46,63 +49,100 @@ class _AppShellState extends State<AppShell>
     super.initState();
     trayManager.addListener(this);
     windowManager.addListener(this);
-    _initTray();
+    if (getIt.isRegistered<SingleInstanceGuard>()) {
+      _focusSub = getIt<SingleInstanceGuard>().onFocusRequested.listen(
+        (_) => _showWindow(),
+      );
+    }
   }
 
   @override
   void dispose() {
     _stopTrayTicker();
+    _focusSub?.cancel();
+    _slide.dispose();
     trayManager.removeListener(this);
     windowManager.removeListener(this);
     super.dispose();
   }
 
-  // Standard single tray icon (the app brand icon) for all platforms.
-  String _trayIconPath() => Platform.isWindows ? 'assets/tray.ico' : 'assets/tray.png';
+  Future<void> _trayUpdate = Future.value();
+  int _revision = 0;
 
-  Future<void> _initTray() async {
-    final connected = context.read<ConnectionCubit>().isConnected;
-    await trayManager.setIcon(_trayIconPath());
-    await _rebuildTrayMenu(connected);
-    // Cover the auto-connect-on-start case, where the status transition
-    // happened before this widget started listening.
-    if (connected) _startTrayTicker();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Refresh translated menu labels when the locale changes.
+    AppLocalizations.of(context);
+    _onStatusChanged(context.read<ConnectionCubit>().state.status);
   }
 
-  Future<void> _rebuildTrayMenu(bool connected) async {
-    final l = AppLocalizations.of(context);
-    await trayManager.setToolTip('ForwardRay');
-    await trayManager.setContextMenu(Menu(items: [
-      MenuItem(
-        key: 'status',
-        label: connected ? '● ${l.statusConnected}' : '○ ${l.statusDisconnected}',
-        disabled: true,
-      ),
-      MenuItem.separator(),
-      MenuItem(key: 'show', label: l.navHome),
-      MenuItem(key: 'toggle', label: connected ? l.disconnect : l.connect),
-      MenuItem.separator(),
-      MenuItem(key: 'quit', label: l.close),
-    ]));
+  String _trayIconPath(ConnectionStatus status) {
+    final suffix = switch (status) {
+      ConnectionStatus.connected => '_online',
+      ConnectionStatus.error => '_error',
+      ConnectionStatus.disconnected => '',
+      _ => '_busy',
+    };
+    return 'assets/tray$suffix.${Platform.isWindows ? 'ico' : 'png'}';
   }
 
-  // --- Live tray stats (uptime + speed) ---
   void _onStatusChanged(ConnectionStatus status) {
-    final connected = status == ConnectionStatus.connected;
-    _rebuildTrayMenu(connected);
-    if (connected) {
-      _startTrayTicker();
-    } else {
-      _stopTrayTicker();
-      _resetTrayText();
-    }
+    _stopTrayTicker();
+    final revision = ++_revision;
+    _trayUpdate = _trayUpdate
+        .then((_) async {
+          if (!mounted || revision != _revision) return;
+          final l = AppLocalizations.of(context);
+          final connected = status == ConnectionStatus.connected;
+          final label = status.label(l);
+          await trayManager.setIcon(_trayIconPath(status));
+          if (!mounted || revision != _revision) return;
+          await trayManager.setContextMenu(
+            Menu(
+              items: [
+                MenuItem(
+                  key: 'status',
+                  label:
+                      '${connected
+                          ? "●"
+                          : status.busy
+                          ? "◐"
+                          : "○"} $label',
+                  disabled: true,
+                ),
+                MenuItem.separator(),
+                MenuItem(key: 'show', label: l.navHome),
+                MenuItem(
+                  key: 'toggle',
+                  label: status.action(l),
+                  disabled: status.tapLocked,
+                ),
+                MenuItem.separator(),
+                MenuItem(key: 'quit', label: l.close),
+              ],
+            ),
+          );
+          if (!mounted || revision != _revision) return;
+          if (connected) {
+            _startTrayTicker();
+          } else {
+            await trayManager.setToolTip('ForwardRay · $label');
+            if (!Platform.isWindows) await trayManager.setTitle('');
+          }
+        })
+        .catchError((Object error) {
+          debugPrint('Tray update failed: $error');
+        });
   }
 
   void _startTrayTicker() {
     _trayTicker?.cancel();
     _updateTrayStats();
-    _trayTicker =
-        Timer.periodic(const Duration(seconds: 1), (_) => _updateTrayStats());
+    _trayTicker = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _updateTrayStats(),
+    );
   }
 
   void _stopTrayTicker() {
@@ -126,23 +166,17 @@ class _AppShellState extends State<AppShell>
       '⏱ $uptime',
       '↓ ${formatSpeed(down)}   ↑ ${formatSpeed(up)}',
     ].join('\n');
+    final revision = _revision;
     await trayManager.setToolTip(tip);
+    if (!mounted || revision != _revision) return;
 
     // macOS/Linux show live text next to the menu-bar icon; Windows has no such
     // slot, so the tooltip (on hover) is the only place stats appear there.
     if (!Platform.isWindows) {
       try {
-        await trayManager
-            .setTitle('$uptime  ↓${_compactRate(down)} ↑${_compactRate(up)}');
-      } catch (_) {}
-    }
-  }
-
-  Future<void> _resetTrayText() async {
-    await trayManager.setToolTip('ForwardRay');
-    if (!Platform.isWindows) {
-      try {
-        await trayManager.setTitle('');
+        await trayManager.setTitle(
+          '$uptime  ↓${_compactRate(down)} ↑${_compactRate(up)}',
+        );
       } catch (_) {}
     }
   }
@@ -188,13 +222,24 @@ class _AppShellState extends State<AppShell>
     }
   }
 
+  bool _windowVisible = true;
+
   Future<void> _showWindow() async {
+    if (!_windowVisible && mounted) {
+      setState(() => _windowVisible = true);
+    }
     await windowManager.show();
     await windowManager.focus();
   }
 
   Future<void> _quit() async {
     await context.read<ConnectionCubit>().disconnect();
+    ++_revision;
+    _stopTrayTicker();
+    await _trayUpdate;
+    if (getIt.isRegistered<SingleInstanceGuard>()) {
+      await getIt<SingleInstanceGuard>().release();
+    }
     await trayManager.destroy();
     await windowManager.setPreventClose(false);
     await windowManager.destroy();
@@ -202,28 +247,126 @@ class _AppShellState extends State<AppShell>
 
   // --- Window events ---
   @override
+  void onWindowMinimize() {
+    if (_windowVisible && mounted) setState(() => _windowVisible = false);
+  }
+
+  @override
+  void onWindowRestore() {
+    if (!_windowVisible && mounted) setState(() => _windowVisible = true);
+  }
+
+  @override
+  void onWindowFocus() {
+    if (!_windowVisible && mounted) setState(() => _windowVisible = true);
+  }
+
+  @override
   void onWindowClose() async {
     final minimize = context.read<SettingsCubit>().settings.minimizeToTray;
     if (minimize) {
+      if (_windowVisible && mounted) setState(() => _windowVisible = false);
       await windowManager.hide();
     } else {
       await _quit();
     }
   }
 
+  bool _compact = false;
+  bool _resizing = false;
+  Rect? _normalBounds;
+  late final _slide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    value: 1,
+  );
+
+  void _select(int next) {
+    if (next == _index) return;
+    setState(() => _index = next);
+    if (!MediaQuery.disableAnimationsOf(context)) _slide.forward(from: 0);
+  }
+
+  Future<void> _toggleCompact() async {
+    if (_resizing) return;
+    _resizing = true;
+    try {
+      if (!_compact) {
+        if (await windowManager.isFullScreen()) {
+          await windowManager.setFullScreen(false);
+        }
+        if (await windowManager.isMaximized()) await windowManager.unmaximize();
+        _normalBounds = await windowManager.getBounds();
+        await windowManager.setMinimumSize(const Size(400, 460));
+        if (!mounted) return;
+        setState(() => _compact = true);
+        await windowManager.setSize(const Size(432, 560));
+      } else {
+        await windowManager.setMinimumSize(const Size(840, 580));
+        await windowManager.setBounds(_normalBounds);
+        if (mounted) setState(() => _compact = false);
+      }
+    } finally {
+      _resizing = false;
+    }
+  }
+
+  Future<void> _openRoutes() async {
+    if (_compact) await _toggleCompact();
+    if (mounted && !_compact) _select(3);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final progress = _slide.drive(CurveTween(curve: Curves.easeOut));
     return BlocListener<ConnectionCubit, ConnectionUiState>(
       listenWhen: (a, b) => a.status != b.status,
       listener: (context, state) => _onStatusChanged(state.status),
-      child: Scaffold(
-        body: Row(
-          children: [
-            _SideNav(index: _index, onSelect: (i) => setState(() => _index = i)),
-            const VerticalDivider(width: 1),
-            Expanded(child: IndexedStack(index: _index, children: _pages)),
-          ],
+      child: TickerMode(
+        enabled: _windowVisible,
+        child: Scaffold(
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            // While the native window is resizing, keep the full pages out of
+            // narrow constraints. Keep Home mounted to retain the session history.
+            final narrow = _compact || constraints.maxWidth < 800;
+            return Row(
+              children: [
+                if (!narrow) ...[
+                  _SideNav(index: _index, onSelect: _select),
+                  const VerticalDivider(width: 1),
+                ],
+                Expanded(
+                  key: const ValueKey('content'),
+                  child: FadeTransition(
+                    opacity: progress,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, .012),
+                        end: Offset.zero,
+                      ).animate(progress),
+                      child: IndexedStack(
+                        index: narrow ? 0 : _index,
+                        children: [
+                          TickerMode(
+                            enabled: narrow || _index == 0,
+                            child: HomePage(
+                              compact: narrow,
+                              onCompact: _toggleCompact,
+                              onRoutes: _openRoutes,
+                            ),
+                          ),
+                          if (!narrow) ..._pages,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
+      ),
       ),
     );
   }
@@ -238,13 +381,15 @@ class _SideNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final connected = context.select<ConnectionCubit, bool>((c) => c.isConnected);
+    final status = context.select<ConnectionCubit, ConnectionStatus>(
+      (c) => c.state.status,
+    );
     return SizedBox(
       width: 100,
       child: Column(
         children: [
           const SizedBox(height: 16),
-          _BrandMark(connected: connected),
+          _BrandMark(status: status),
           const SizedBox(height: 12),
           Expanded(
             child: NavigationRail(
@@ -288,9 +433,9 @@ class _SideNav extends StatelessWidget {
 
 /// Brand icon shown at the top of the side nav, with a connection status dot.
 class _BrandMark extends StatelessWidget {
-  const _BrandMark({required this.connected});
+  const _BrandMark({required this.status});
 
-  final bool connected;
+  final ConnectionStatus status;
 
   @override
   Widget build(BuildContext context) {
@@ -317,9 +462,9 @@ class _BrandMark extends StatelessWidget {
               width: 14,
               height: 14,
               decoration: BoxDecoration(
-                color: connected
-                    ? AppTheme.connectedColor
-                    : const Color(0xFF9AA0AE),
+                color: status == ConnectionStatus.disconnected
+                    ? const Color(0xFF9AA0AE)
+                    : statusColor(status),
                 shape: BoxShape.circle,
                 border: Border.all(color: bg, width: 2.5),
               ),

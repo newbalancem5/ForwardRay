@@ -2,14 +2,14 @@ import '../../domain/entities/proxy_node.dart';
 
 /// JSON serialization for [ProxyNode] (data layer mapper).
 extension ProxyNodeMapper on ProxyNode {
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includeSecrets = true}) => {
         'id': id,
         'name': name,
         'protocol': protocol.name,
         'server': server,
         'port': port,
-        'uuid': uuid,
-        'password': password,
+        'uuid': includeSecrets ? uuid : '',
+        'password': includeSecrets ? password : '',
         'method': method,
         'alterId': alterId,
         'encryption': encryption,
@@ -19,13 +19,24 @@ extension ProxyNodeMapper on ProxyNode {
         'alpn': alpn,
         'fingerprint': fingerprint,
         'allowInsecure': allowInsecure,
-        'realityPublicKey': realityPublicKey,
-        'realityShortId': realityShortId,
+        'realityPublicKey': includeSecrets ? realityPublicKey : '',
+        'realityShortId': includeSecrets ? realityShortId : '',
         'network': network,
         'wsPath': wsPath,
         'wsHost': wsHost,
         'grpcServiceName': grpcServiceName,
         'subscriptionId': subscriptionId,
+        'rawLink': includeSecrets ? rawLink : '',
+        'isFavorite': isFavorite,
+        'country': country,
+        if (!includeSecrets) 'secretsInVault': true,
+      };
+
+  Map<String, dynamic> secretsToJson() => {
+        'uuid': uuid,
+        'password': password,
+        'realityPublicKey': realityPublicKey,
+        'realityShortId': realityShortId,
         'rawLink': rawLink,
       };
 }
@@ -55,4 +66,6 @@ ProxyNode proxyNodeFromJson(Map<String, dynamic> j) => ProxyNode(
       grpcServiceName: j['grpcServiceName'] as String? ?? '',
       subscriptionId: j['subscriptionId'] as String?,
       rawLink: j['rawLink'] as String? ?? '',
+      isFavorite: j['isFavorite'] as bool? ?? false,
+      country: j['country'] as String? ?? '',
     );

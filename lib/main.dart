@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:l/l.dart';
+import 'package:launch_at_startup/launch_at_startup.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
@@ -9,7 +11,10 @@ import 'core/di/injector.dart';
 import 'core/network/ca_http_overrides.dart';
 import 'core/storage/app_paths.dart';
 import 'core/utils/file_logger.dart';
+import 'core/utils/single_instance_guard.dart';
+import 'features/connection/data/datasources/kill_switch_manager.dart';
 import 'features/connection/data/datasources/singbox_process.dart';
+import 'features/connection/data/datasources/system_events_service.dart';
 import 'features/connection/data/datasources/system_proxy_manager.dart';
 import 'features/connection/presentation/cubit/connection_cubit.dart';
 import 'features/proxy/presentation/cubit/nodes_cubit.dart';
@@ -24,17 +29,41 @@ Future<void> main() async {
 
   await configureDependencies();
 
+  // Prevent multiple instances BEFORE touching system proxy or stray sing-box
+  // processes — otherwise a second launch would tear down the running tunnel.
+  final singleInstance = getIt<SingleInstanceGuard>();
+  if (!await singleInstance.acquire()) {
+    exit(0);
+  }
+
   FileLogger.attach(getIt<AppPaths>().file('app.log').path);
   l.i('app started');
 
+  // Configure OS launch-at-startup integration.
+  try {
+    final pkg = await PackageInfo.fromPlatform();
+    launchAtStartup.setup(
+      appName: pkg.appName.isEmpty ? 'ForwardRay' : pkg.appName,
+      appPath: Platform.resolvedExecutable,
+    );
+  } catch (e) {
+    l.w('launch_at_startup setup failed: $e');
+  }
+
   // Heal state left over from a previous hard exit (crash/force-quit/power
-  // loss) before we do anything else: a system proxy pointing at a dead
-  // 127.0.0.1 port, and an orphaned core still routing stale config. Also
-  // clean both up if the process is terminated by a signal.
+  // loss) before we do anything else: only restores proxy slots saved in our
+  // backup file, and kills orphaned sing-box processes for our config path.
   final systemProxy = getIt<SystemProxyManager>();
   await systemProxy.restore();
+  await getIt<KillSwitchManager>().restoreOnStartup();
   await getIt<SingBoxProcess>().killStray();
   _installProxyCleanupHandlers(systemProxy);
+
+  // Cleanly disconnect on macOS Cmd+Q / OS logout / shutdown.
+  getIt<SystemEventsService>().registerTerminateHandler(() async {
+    await getIt<ConnectionCubit>().disconnect();
+    await singleInstance.release();
+  });
 
   // Load persisted state before the first frame (theme/locale depend on it).
   await getIt<SettingsCubit>().load();

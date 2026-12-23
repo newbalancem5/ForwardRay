@@ -22,3 +22,15 @@ class ConfigFailure extends Failure {
 class NetworkFailure extends Failure {
   const NetworkFailure(super.message);
 }
+
+class ProxyUnreachableFailure extends Failure {
+  const ProxyUnreachableFailure([super.message = 'PROXY_UNREACHABLE']);
+}
+
+class SystemProxyFailure extends Failure {
+  const SystemProxyFailure(super.message);
+}
+
+class ElevationCancelledFailure extends Failure {
+  const ElevationCancelledFailure([super.message = 'ELEVATION_CANCELLED']);
+}
