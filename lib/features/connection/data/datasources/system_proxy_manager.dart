@@ -1,11 +1,185 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:l/l.dart';
 import 'package:win32_registry/win32_registry.dart';
 
-/// Sets and clears the OS-level HTTP/SOCKS proxy.
+import '../../../../core/error/failure.dart';
+import '../../../../core/storage/app_paths.dart';
+
+typedef ProcessRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
+
+typedef ProcessRunnerSync = ProcessResult Function(
+  String executable,
+  List<String> arguments,
+);
+
+/// Saved state of a single macOS proxy slot (HTTP, HTTPS or SOCKS).
+class ProxyEndpointState {
+  const ProxyEndpointState({
+    required this.enabled,
+    required this.server,
+    required this.port,
+  });
+
+  final bool enabled;
+  final String server;
+  final int port;
+
+  bool matchesForwardRay(int targetPort) =>
+      enabled &&
+      (server == '127.0.0.1' || server == 'localhost') &&
+      port == targetPort;
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'server': server,
+        'port': port,
+      };
+
+  static ProxyEndpointState fromJson(Map<String, dynamic> j) =>
+      ProxyEndpointState(
+        enabled: j['enabled'] as bool? ?? false,
+        server: j['server'] as String? ?? '',
+        port: (j['port'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Saved proxy settings for one macOS network service (e.g. "Wi-Fi").
+class MacServiceProxyBackup {
+  const MacServiceProxyBackup({
+    required this.web,
+    required this.secureWeb,
+    required this.socks,
+    required this.bypassDomains,
+  });
+
+  final ProxyEndpointState web;
+  final ProxyEndpointState secureWeb;
+  final ProxyEndpointState socks;
+  final List<String> bypassDomains;
+
+  Map<String, dynamic> toJson() => {
+        'web': web.toJson(),
+        'secureWeb': secureWeb.toJson(),
+        'socks': socks.toJson(),
+        'bypassDomains': bypassDomains,
+      };
+
+  static MacServiceProxyBackup fromJson(Map<String, dynamic> j) =>
+      MacServiceProxyBackup(
+        web: ProxyEndpointState.fromJson(
+            (j['web'] as Map?)?.cast<String, dynamic>() ?? const {}),
+        secureWeb: ProxyEndpointState.fromJson(
+            (j['secureWeb'] as Map?)?.cast<String, dynamic>() ?? const {}),
+        socks: ProxyEndpointState.fromJson(
+            (j['socks'] as Map?)?.cast<String, dynamic>() ?? const {}),
+        bypassDomains: ((j['bypassDomains'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList(),
+      );
+}
+
+/// Saved WinINET proxy settings on Windows.
+class WindowsProxyBackup {
+  const WindowsProxyBackup({
+    required this.enabled,
+    required this.server,
+    required this.override,
+  });
+
+  final int enabled;
+  final String? server;
+  final String? override;
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'server': server,
+        'override': override,
+      };
+
+  static WindowsProxyBackup fromJson(Map<String, dynamic> j) =>
+      WindowsProxyBackup(
+        enabled: (j['enabled'] as num?)?.toInt() ?? 0,
+        server: j['server'] as String?,
+        override: j['override'] as String?,
+      );
+}
+
+/// Persisted snapshot of OS proxy settings captured right before ForwardRay
+/// modifies them. Ensures we restore *only* what we changed and preserve any
+/// pre-existing corporate or local proxy.
+class SystemProxySnapshot {
+  const SystemProxySnapshot({
+    required this.port,
+    this.macServices = const {},
+    this.windows,
+  });
+
+  final int port;
+  final Map<String, MacServiceProxyBackup> macServices;
+  final WindowsProxyBackup? windows;
+
+  Map<String, dynamic> toJson() => {
+        'version': 1,
+        'port': port,
+        'macServices': {
+          for (final e in macServices.entries) e.key: e.value.toJson(),
+        },
+        if (windows != null) 'windows': windows!.toJson(),
+      };
+
+  static SystemProxySnapshot? fromJson(Map<String, dynamic> j) {
+    final port = (j['port'] as num?)?.toInt();
+    if (port == null || port <= 0) return null;
+    final rawServices =
+        (j['macServices'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final macServices = <String, MacServiceProxyBackup>{};
+    for (final e in rawServices.entries) {
+      if (e.value is Map) {
+        macServices[e.key] = MacServiceProxyBackup.fromJson(
+          (e.value as Map).cast<String, dynamic>(),
+        );
+      }
+    }
+    final rawWin = j['windows'];
+    final windows = rawWin is Map
+        ? WindowsProxyBackup.fromJson(rawWin.cast<String, dynamic>())
+        : null;
+    return SystemProxySnapshot(
+      port: port,
+      macServices: macServices,
+      windows: windows,
+    );
+  }
+}
+
+/// Sets and restores the OS-level HTTP/HTTPS/SOCKS proxy while preserving any
+/// pre-existing system proxy settings.
 class SystemProxyManager {
-  SystemProxyManager();
+  SystemProxyManager(
+    this._paths, {
+    ProcessRunner? runProcess,
+    ProcessRunnerSync? runProcessSync,
+    bool? isMacOSOverride,
+    bool? isWindowsOverride,
+    bool spawnWatchdog = true,
+  })  : _runProcess = runProcess ?? Process.run,
+        _runProcessSync = runProcessSync ?? Process.runSync,
+        _isMacOS = isMacOSOverride ?? Platform.isMacOS,
+        _isWindows = isWindowsOverride ?? Platform.isWindows,
+        _spawnWatchdog = spawnWatchdog;
+
+  final AppPaths _paths;
+  final ProcessRunner _runProcess;
+  final ProcessRunnerSync _runProcessSync;
+  final bool _isMacOS;
+  final bool _isWindows;
+  final bool _spawnWatchdog;
 
   static const _bypass = [
     '127.0.0.1',
@@ -17,158 +191,519 @@ class SystemProxyManager {
     '<local>',
   ];
 
-  static const _loopbackHosts = {'127.0.0.1', 'localhost', '::1'};
-
-  /// True while *we* hold the system proxy, so termination handlers know
-  /// whether there is anything to revert.
   bool _enabled = false;
   bool get isEnabled => _enabled;
 
-  /// Detached guardian process that reverts the proxy if *this* app dies
-  /// without a clean [disable] (crash, SIGKILL, force-quit). It outlives us,
-  /// so it heals the system even when the app is never reopened.
+  SystemProxySnapshot? _snapshot;
+
+  /// Detached guardian process that reverts our proxy if this app dies
+  /// without a clean [disable] (crash, SIGKILL, force-quit).
   Process? _watchdog;
 
   Future<void> enable(int port) async {
-    if (Platform.isMacOS) {
-      final services = await _macServices();
-      await _macSet(port, services);
-      await _spawnWatchdogMac(services);
-    } else if (Platform.isWindows) {
-      _windowsSet('127.0.0.1:$port');
-      await _spawnWatchdogWindows();
+    if (_isMacOS) {
+      await _macEnable(port);
+    } else if (_isWindows) {
+      await _windowsEnable(port);
     }
     _enabled = true;
   }
 
+  /// Ensures newly connected macOS network services (e.g. Ethernet adapter
+  /// plugged in after connect) also receive our proxy without clobbering the
+  /// original snapshot for already-configured services.
+  Future<void> reapplyIfEnabled() async {
+    if (!_enabled || _snapshot == null) return;
+    if (_isMacOS) {
+      await _macEnable(_snapshot!.port, preserveExistingSnapshot: true);
+    }
+  }
+
   Future<void> disable() async {
     _killWatchdog();
-    if (Platform.isMacOS) {
-      await _macClear();
-    } else if (Platform.isWindows) {
-      _windowsClear();
-    }
-    _enabled = false;
-  }
-
-  /// Reverts a *loopback* system proxy left behind by a previous run — e.g.
-  /// after a crash, `kill -9`, force-quit or power loss where [disable] never
-  /// got a chance to run. Only proxies pointing at 127.0.0.1 / localhost are
-  /// touched, so a user's real (corporate) proxy is never clobbered.
-  ///
-  /// Call this on startup: without it a hard exit leaves the whole machine
-  /// routing through a dead proxy (ERR_PROXY_CONNECTION_FAILED everywhere).
-  Future<void> restore() async {
-    if (Platform.isMacOS) {
-      for (final s in await _macServices()) {
-        if (await _macProxyIsLoopback(s)) await _macClearService(s);
+    final snapshot = _snapshot ?? await _loadSnapshot();
+    try {
+      if (snapshot != null) {
+        if (_isMacOS) {
+          await _macRestoreSnapshot(snapshot);
+        } else if (_isWindows) {
+          _windowsRestoreSnapshot(snapshot);
+        }
       }
-    } else if (Platform.isWindows) {
-      if (_windowsProxyIsLoopback()) _windowsClear();
+    } finally {
+      _snapshot = null;
+      _enabled = false;
+      await _deleteSnapshot();
     }
   }
 
-  /// Synchronous best-effort revert for process-termination signal handlers,
-  /// where async work may not complete before the process dies. Only reverts
-  /// when we actually hold the proxy ([_enabled]).
+  /// Reverts a system proxy left behind by a previous crashed run of
+  /// ForwardRay. Only acts when a `proxy_backup.json` snapshot exists, and
+  /// only reverts proxy slots that still point to ForwardRay's own port — so
+  /// another app's local or corporate proxy is never touched.
+  Future<void> restore() async {
+    final snapshot = await _loadSnapshot();
+    if (snapshot == null) return;
+    l.w('system_proxy: found leftover proxy backup (port ${snapshot.port}), restoring');
+    try {
+      if (_isMacOS) {
+        await _macRestoreSnapshot(snapshot);
+      } else if (_isWindows) {
+        _windowsRestoreSnapshot(snapshot);
+      }
+    } finally {
+      _snapshot = null;
+      _enabled = false;
+      await _deleteSnapshot();
+    }
+  }
+
+  /// Synchronous best-effort revert for process-termination signal handlers.
   void disableSync() {
     if (!_enabled) return;
     _killWatchdog();
+    final snapshot = _snapshot ?? _loadSnapshotSync();
     try {
-      if (Platform.isMacOS) {
-        for (final s in _macServicesSync()) {
-          Process.runSync('networksetup', ['-setwebproxystate', s, 'off']);
-          Process.runSync('networksetup', ['-setsecurewebproxystate', s, 'off']);
-          Process.runSync(
-              'networksetup', ['-setsocksfirewallproxystate', s, 'off']);
+      if (snapshot != null) {
+        if (_isMacOS) {
+          _macRestoreSnapshotSync(snapshot);
+        } else if (_isWindows) {
+          _windowsRestoreSnapshot(snapshot);
         }
-      } else if (Platform.isWindows) {
-        _windowsClear();
       }
     } catch (_) {}
+    _snapshot = null;
     _enabled = false;
+    _deleteSnapshotSync();
   }
 
   // --- macOS: networksetup ---
+
+  Future<void> _macEnable(
+    int port, {
+    bool preserveExistingSnapshot = false,
+  }) async {
+    final services = await _macServices();
+    if (services.isEmpty) {
+      throw const SystemProxyFailure(
+        'No active macOS network services found',
+      );
+    }
+
+    final existingBackups = preserveExistingSnapshot
+        ? Map<String, MacServiceProxyBackup>.from(_snapshot?.macServices ?? {})
+        : <String, MacServiceProxyBackup>{};
+
+    final backups = <String, MacServiceProxyBackup>{...existingBackups};
+    final applied = <String>[];
+    final errors = <String>[];
+
+    for (final service in services) {
+      // Capture original settings only if we haven't already snapshotted this
+      // service in the current active session.
+      var backup = backups[service];
+      if (backup == null) {
+        backup = await _macReadServiceBackup(service);
+        if (backup == null) {
+          l.w('system_proxy: skipping unconfigurable service "$service"');
+          continue;
+        }
+        backups[service] = backup;
+      }
+
+      // Persist backup before mutating the OS so even a crash mid-enable can
+      // restore cleanly.
+      final tentative = SystemProxySnapshot(
+        port: port,
+        macServices: backups,
+      );
+      await _saveSnapshot(tentative);
+
+      final err = await _macApplyService(service, port);
+      if (err == null) {
+        applied.add(service);
+      } else {
+        errors.add('$service: $err');
+        l.w('system_proxy: failed to configure "$service": $err');
+        // Roll back this service to its captured state.
+        await _macRestoreService(service, backup, port);
+        if (!existingBackups.containsKey(service)) {
+          backups.remove(service);
+        }
+      }
+    }
+
+    if (applied.isEmpty) {
+      await _deleteSnapshot();
+      throw SystemProxyFailure(
+        'networksetup failed for all services'
+        '${errors.isEmpty ? '' : ': ${errors.first}'}',
+      );
+    }
+
+    final finalSnapshot = SystemProxySnapshot(
+      port: port,
+      macServices: {
+        for (final s in applied)
+          if (backups.containsKey(s)) s: backups[s]!,
+      },
+    );
+    _snapshot = finalSnapshot;
+    await _saveSnapshot(finalSnapshot);
+    if (_spawnWatchdog) {
+      await _spawnWatchdogMac(finalSnapshot);
+    }
+  }
+
   Future<List<String>> _macServices() async {
-    final res = await Process.run('networksetup', ['-listallnetworkservices']);
+    final res = await _runNetworksetup(['-listallnetworkservices']);
+    if (res.exitCode != 0) {
+      throw SystemProxyFailure(
+        'networksetup -listallnetworkservices failed (exit ${res.exitCode}): '
+        '${_errorText(res)}',
+      );
+    }
     return _parseServices(res.stdout as String);
   }
 
-  List<String> _macServicesSync() {
-    final res = Process.runSync('networksetup', ['-listallnetworkservices']);
-    return _parseServices(res.stdout as String);
-  }
-
-  List<String> _parseServices(String stdout) => stdout
+  static List<String> _parseServices(String stdout) => stdout
       .split('\n')
       .skip(1) // informational header
       .map((l) => l.trim())
       .where((l) => l.isNotEmpty && !l.startsWith('*')) // * = disabled
       .toList();
 
-  Future<void> _macSet(int port, List<String> services) async {
-    for (final s in services) {
-      await Process.run('networksetup', ['-setwebproxy', s, '127.0.0.1', '$port']);
-      await Process.run(
-          'networksetup', ['-setsecurewebproxy', s, '127.0.0.1', '$port']);
-      await Process.run(
-          'networksetup', ['-setsocksfirewallproxy', s, '127.0.0.1', '$port']);
-      await Process.run('networksetup', ['-setwebproxystate', s, 'on']);
-      await Process.run('networksetup', ['-setsecurewebproxystate', s, 'on']);
-      await Process.run('networksetup', ['-setsocksfirewallproxystate', s, 'on']);
-      await Process.run('networksetup', ['-setproxybypassdomains', s, ..._bypass]);
+  Future<MacServiceProxyBackup?> _macReadServiceBackup(String service) async {
+    final web = await _macGetProxy(service, '-getwebproxy');
+    if (web == null) return null;
+    final secure = await _macGetProxy(service, '-getsecurewebproxy');
+    if (secure == null) return null;
+    final socks = await _macGetProxy(service, '-getsocksfirewallproxy');
+    if (socks == null) return null;
+    final bypass = await _macGetBypassDomains(service);
+    return MacServiceProxyBackup(
+      web: web,
+      secureWeb: secure,
+      socks: socks,
+      bypassDomains: bypass,
+    );
+  }
+
+  Future<ProxyEndpointState?> _macGetProxy(String service, String cmd) async {
+    final res = await _runNetworksetup([cmd, service]);
+    if (res.exitCode != 0) {
+      l.w('system_proxy: networksetup $cmd "$service" exit ${res.exitCode}: '
+          '${_errorText(res)}');
+      return null;
+    }
+    return parseMacProxyOutput(res.stdout as String);
+  }
+
+  ProxyEndpointState? _macGetProxySync(String service, String cmd) {
+    final res = _runProcessSync('networksetup', [cmd, service]);
+    if (res.exitCode != 0) return null;
+    return parseMacProxyOutput(res.stdout as String);
+  }
+
+  Future<List<String>> _macGetBypassDomains(String service) async {
+    final res = await _runNetworksetup(['-getproxybypassdomains', service]);
+    if (res.exitCode != 0) return const [];
+    return parseBypassDomains(res.stdout as String);
+  }
+
+  static ProxyEndpointState parseMacProxyOutput(String out) {
+    var enabled = false;
+    var server = '';
+    var port = 0;
+    for (final line in out.split('\n')) {
+      final t = line.trim();
+      if (t.startsWith('Enabled:')) {
+        enabled = t.substring('Enabled:'.length).trim().toLowerCase() == 'yes';
+      } else if (t.startsWith('Server:')) {
+        server = t.substring('Server:'.length).trim();
+      } else if (t.startsWith('Port:')) {
+        port = int.tryParse(t.substring('Port:'.length).trim()) ?? 0;
+      }
+    }
+    return ProxyEndpointState(enabled: enabled, server: server, port: port);
+  }
+
+  static List<String> parseBypassDomains(String out) {
+    final lines = out
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return const [];
+    if (lines.first.toLowerCase().startsWith("there aren't any bypass domains")) {
+      return const [];
+    }
+    return lines;
+  }
+
+  Future<String?> _macApplyService(String service, int port) async {
+    final commands = [
+      ['-setwebproxy', service, '127.0.0.1', '$port'],
+      ['-setsecurewebproxy', service, '127.0.0.1', '$port'],
+      ['-setsocksfirewallproxy', service, '127.0.0.1', '$port'],
+      ['-setwebproxystate', service, 'on'],
+      ['-setsecurewebproxystate', service, 'on'],
+      ['-setsocksfirewallproxystate', service, 'on'],
+      ['-setproxybypassdomains', service, ..._bypass],
+    ];
+    for (final args in commands) {
+      final res = await _runNetworksetup(args);
+      if (res.exitCode != 0) {
+        return 'networksetup ${args.first} exited ${res.exitCode}: '
+            '${_errorText(res)}';
+      }
+    }
+    return null;
+  }
+
+  Future<void> _macRestoreSnapshot(SystemProxySnapshot snapshot) async {
+    for (final entry in snapshot.macServices.entries) {
+      await _macRestoreService(entry.key, entry.value, snapshot.port);
     }
   }
 
-  Future<void> _macClear() async {
-    for (final s in await _macServices()) {
-      await _macClearService(s);
+  Future<void> _macRestoreService(
+    String service,
+    MacServiceProxyBackup backup,
+    int targetPort,
+  ) async {
+    var touched = false;
+
+    if (await _macRestoreSlot(
+      service: service,
+      getCmd: '-getwebproxy',
+      setCmd: '-setwebproxy',
+      stateCmd: '-setwebproxystate',
+      backup: backup.web,
+      targetPort: targetPort,
+    )) {
+      touched = true;
+    }
+
+    if (await _macRestoreSlot(
+      service: service,
+      getCmd: '-getsecurewebproxy',
+      setCmd: '-setsecurewebproxy',
+      stateCmd: '-setsecurewebproxystate',
+      backup: backup.secureWeb,
+      targetPort: targetPort,
+    )) {
+      touched = true;
+    }
+
+    if (await _macRestoreSlot(
+      service: service,
+      getCmd: '-getsocksfirewallproxy',
+      setCmd: '-setsocksfirewallproxy',
+      stateCmd: '-setsocksfirewallproxystate',
+      backup: backup.socks,
+      targetPort: targetPort,
+    )) {
+      touched = true;
+    }
+
+    if (touched) {
+      final bypassArgs = backup.bypassDomains.isEmpty
+          ? ['-setproxybypassdomains', service, 'Empty']
+          : ['-setproxybypassdomains', service, ...backup.bypassDomains];
+      final res = await _runNetworksetup(bypassArgs);
+      if (res.exitCode != 0) {
+        l.w('system_proxy: failed restoring bypass domains for "$service": '
+            '${_errorText(res)}');
+      }
     }
   }
 
-  Future<void> _macClearService(String s) async {
-    await Process.run('networksetup', ['-setwebproxystate', s, 'off']);
-    await Process.run('networksetup', ['-setsecurewebproxystate', s, 'off']);
-    await Process.run('networksetup', ['-setsocksfirewallproxystate', s, 'off']);
+  Future<bool> _macRestoreSlot({
+    required String service,
+    required String getCmd,
+    required String setCmd,
+    required String stateCmd,
+    required ProxyEndpointState backup,
+    required int targetPort,
+  }) async {
+    final current = await _macGetProxy(service, getCmd);
+    if (current == null || !current.matchesForwardRay(targetPort)) {
+      return false;
+    }
+    if (backup.server.isNotEmpty && backup.port > 0) {
+      final setRes = await _runNetworksetup(
+        [setCmd, service, backup.server, '${backup.port}'],
+      );
+      if (setRes.exitCode != 0) {
+        l.w('system_proxy: $setCmd "$service" failed: ${_errorText(setRes)}');
+      }
+    }
+    final stateRes = await _runNetworksetup(
+      [stateCmd, service, backup.enabled ? 'on' : 'off'],
+    );
+    if (stateRes.exitCode != 0) {
+      l.w('system_proxy: $stateCmd "$service" failed: ${_errorText(stateRes)}');
+    }
+    return true;
+  }
+
+  void _macRestoreSnapshotSync(SystemProxySnapshot snapshot) {
+    for (final entry in snapshot.macServices.entries) {
+      final service = entry.key;
+      final backup = entry.value;
+      var touched = false;
+      touched |= _macRestoreSlotSync(
+        service: service,
+        getCmd: '-getwebproxy',
+        setCmd: '-setwebproxy',
+        stateCmd: '-setwebproxystate',
+        backup: backup.web,
+        targetPort: snapshot.port,
+      );
+      touched |= _macRestoreSlotSync(
+        service: service,
+        getCmd: '-getsecurewebproxy',
+        setCmd: '-setsecurewebproxy',
+        stateCmd: '-setsecurewebproxystate',
+        backup: backup.secureWeb,
+        targetPort: snapshot.port,
+      );
+      touched |= _macRestoreSlotSync(
+        service: service,
+        getCmd: '-getsocksfirewallproxy',
+        setCmd: '-setsocksfirewallproxy',
+        stateCmd: '-setsocksfirewallproxystate',
+        backup: backup.socks,
+        targetPort: snapshot.port,
+      );
+      if (touched) {
+        final bypassArgs = backup.bypassDomains.isEmpty
+            ? ['-setproxybypassdomains', service, 'Empty']
+            : ['-setproxybypassdomains', service, ...backup.bypassDomains];
+        _runProcessSync('networksetup', bypassArgs);
+      }
+    }
+  }
+
+  bool _macRestoreSlotSync({
+    required String service,
+    required String getCmd,
+    required String setCmd,
+    required String stateCmd,
+    required ProxyEndpointState backup,
+    required int targetPort,
+  }) {
+    final current = _macGetProxySync(service, getCmd);
+    if (current == null || !current.matchesForwardRay(targetPort)) {
+      return false;
+    }
+    if (backup.server.isNotEmpty && backup.port > 0) {
+      _runProcessSync(
+          'networksetup', [setCmd, service, backup.server, '${backup.port}']);
+    }
+    _runProcessSync(
+        'networksetup', [stateCmd, service, backup.enabled ? 'on' : 'off']);
+    return true;
+  }
+
+  Future<ProcessResult> _runNetworksetup(List<String> args) =>
+      _runProcess('networksetup', args);
+
+  static String _errorText(ProcessResult res) {
+    final stderr = (res.stderr as String? ?? '').trim();
+    if (stderr.isNotEmpty) return stderr;
+    return (res.stdout as String? ?? '').trim();
   }
 
   // --- Watchdog: survives an unclean death of this app and reverts the proxy ---
+
   void _killWatchdog() {
     _watchdog?.kill(ProcessSignal.sigkill);
     _watchdog = null;
   }
 
-  /// Spawns a detached shell that polls our PID and, once we're gone, turns the
-  /// proxy back off on exactly the services we configured. Baking the PID in
-  /// (not `$PPID`) is required: a detached child is reparented to launchd.
-  Future<void> _spawnWatchdogMac(List<String> services) async {
+  /// Spawns a detached shell that polls our PID and, once we're gone,
+  /// selectively restores each slot that still points at ForwardRay's port.
+  Future<void> _spawnWatchdogMac(SystemProxySnapshot snapshot) async {
     _killWatchdog();
-    final off = services
-        .map((s) => _shQuote(s))
-        .expand((q) => [
-              'networksetup -setwebproxystate $q off',
-              'networksetup -setsecurewebproxystate $q off',
-              'networksetup -setsocksfirewallproxystate $q off',
-            ])
-        .join('\n');
-    final script = 'while kill -0 $pid 2>/dev/null; do sleep 1; done\n$off';
+    final buf = StringBuffer()
+      ..writeln('while kill -0 $pid 2>/dev/null; do sleep 1; done');
+
+    for (final entry in snapshot.macServices.entries) {
+      final q = _shQuote(entry.key);
+      final b = entry.value;
+      buf.writeln('touched=0');
+      _appendWatchdogSlot(buf, q, '-getwebproxy', '-setwebproxy',
+          '-setwebproxystate', b.web, snapshot.port);
+      _appendWatchdogSlot(buf, q, '-getsecurewebproxy', '-setsecurewebproxy',
+          '-setsecurewebproxystate', b.secureWeb, snapshot.port);
+      _appendWatchdogSlot(
+          buf,
+          q,
+          '-getsocksfirewallproxy',
+          '-setsocksfirewallproxy',
+          '-setsocksfirewallproxystate',
+          b.socks,
+          snapshot.port);
+      final bypassQuoted = b.bypassDomains.isEmpty
+          ? 'Empty'
+          : b.bypassDomains.map(_shQuote).join(' ');
+      buf.writeln(
+          '[ "\$touched" = "1" ] && networksetup -setproxybypassdomains $q $bypassQuoted');
+    }
+    buf.writeln('rm -f ${_shQuote(_paths.proxyBackupPath)}');
+
     _watchdog = await Process.start(
       '/bin/sh',
-      ['-c', script],
+      ['-c', buf.toString()],
       mode: ProcessStartMode.detached,
     );
   }
 
-  Future<void> _spawnWatchdogWindows() async {
+  static void _appendWatchdogSlot(
+    StringBuffer buf,
+    String quotedService,
+    String getCmd,
+    String setCmd,
+    String stateCmd,
+    ProxyEndpointState backup,
+    int targetPort,
+  ) {
+    final restoreCmds = <String>[
+      if (backup.server.isNotEmpty && backup.port > 0)
+        'networksetup $setCmd $quotedService ${_shQuote(backup.server)} ${backup.port}',
+      'networksetup $stateCmd $quotedService ${backup.enabled ? 'on' : 'off'}',
+      'touched=1',
+    ].join('; ');
+    buf.writeln(
+      'out=\$(networksetup $getCmd $quotedService 2>/dev/null); '
+      'echo "\$out" | grep -q "Enabled: Yes" && '
+      'echo "\$out" | grep -q "Server: 127.0.0.1" && '
+      'echo "\$out" | grep -q "Port: $targetPort" && '
+      '{ $restoreCmds; }',
+    );
+  }
+
+  Future<void> _spawnWatchdogWindows(SystemProxySnapshot snapshot) async {
     _killWatchdog();
     const settings =
         r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-    // Note: without a WinINET refresh, already-running apps keep the cached
-    // proxy until relaunch; new processes (and our app on next start) recover.
+    final targetServer = '127.0.0.1:${snapshot.port}';
+    final backup = snapshot.windows;
+    final origEnable = backup?.enabled ?? 0;
+    final origServer = (backup?.server ?? '').replaceAll("'", "''");
+    final origOverride = (backup?.override ?? '').replaceAll("'", "''");
+    final backupFile = _paths.proxyBackupPath.replaceAll("'", "''");
+
     final script = 'while (Get-Process -Id $pid -ErrorAction SilentlyContinue) '
         '{ Start-Sleep -Seconds 1 }; '
-        "Set-ItemProperty -Path '$settings' -Name ProxyEnable -Value 0";
+        "\$cur = (Get-ItemProperty -Path '$settings' -ErrorAction SilentlyContinue); "
+        "if (\$cur.ProxyEnable -eq 1 -and \$cur.ProxyServer -eq '$targetServer') { "
+        "Set-ItemProperty -Path '$settings' -Name ProxyEnable -Value $origEnable; "
+        "Set-ItemProperty -Path '$settings' -Name ProxyServer -Value '$origServer'; "
+        "Set-ItemProperty -Path '$settings' -Name ProxyOverride -Value '$origOverride'; "
+        "}; Remove-Item -Force -ErrorAction SilentlyContinue '$backupFile'";
     _watchdog = await Process.start(
       'powershell',
       ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', script],
@@ -176,40 +711,41 @@ class SystemProxyManager {
     );
   }
 
-  /// Single-quotes a string for POSIX `sh` (handles spaces in service names
-  /// like "Thunderbolt Bridge"; escapes any embedded single quote).
   static String _shQuote(String s) => "'${s.replaceAll("'", r"'\''")}'";
 
-  /// Whether any of the three proxy slots of [service] is enabled and points
-  /// at a loopback address (i.e. it looks like one we left behind).
-  Future<bool> _macProxyIsLoopback(String service) async {
-    for (final cmd in const [
-      '-getwebproxy',
-      '-getsecurewebproxy',
-      '-getsocksfirewallproxy',
-    ]) {
-      final res = await Process.run('networksetup', [cmd, service]);
-      if (_isEnabledLoopback(res.stdout as String)) return true;
-    }
-    return false;
-  }
-
-  /// Parses `networksetup -getwebproxy` output for an enabled loopback proxy.
-  static bool _isEnabledLoopback(String out) {
-    var enabled = false;
-    var loopback = false;
-    for (final line in out.split('\n')) {
-      final t = line.trim();
-      if (t.startsWith('Enabled:')) {
-        enabled = t.substring('Enabled:'.length).trim().toLowerCase() == 'yes';
-      } else if (t.startsWith('Server:')) {
-        loopback = _loopbackHosts.contains(t.substring('Server:'.length).trim());
-      }
-    }
-    return enabled && loopback;
-  }
-
   // --- Windows: WinINET registry + refresh ---
+
+  Future<void> _windowsEnable(int port) async {
+    final backup = _snapshot?.windows ?? _windowsReadBackup();
+    final snapshot = SystemProxySnapshot(port: port, windows: backup);
+    await _saveSnapshot(snapshot);
+    _windowsSet('127.0.0.1:$port');
+    _snapshot = snapshot;
+    if (_spawnWatchdog) {
+      await _spawnWatchdogWindows(snapshot);
+    }
+  }
+
+  WindowsProxyBackup _windowsReadBackup() {
+    try {
+      final key = Registry.openPath(
+        RegistryHive.currentUser,
+        path: r'Software\Microsoft\Windows\CurrentVersion\Internet Settings',
+      );
+      final enabled = key.getIntValue('ProxyEnable') ?? 0;
+      final server = key.getStringValue('ProxyServer');
+      final override = key.getStringValue('ProxyOverride');
+      key.close();
+      return WindowsProxyBackup(
+        enabled: enabled,
+        server: server,
+        override: override,
+      );
+    } catch (_) {
+      return const WindowsProxyBackup(enabled: 0, server: null, override: null);
+    }
+  }
+
   void _windowsSet(String server) {
     final key = Registry.openPath(
       RegistryHive.currentUser,
@@ -223,31 +759,40 @@ class SystemProxyManager {
     _windowsRefresh();
   }
 
-  void _windowsClear() {
+  void _windowsRestoreSnapshot(SystemProxySnapshot snapshot) {
+    final backup = snapshot.windows;
+    if (backup == null) return;
     final key = Registry.openPath(
       RegistryHive.currentUser,
       path: r'Software\Microsoft\Windows\CurrentVersion\Internet Settings',
       desiredAccessRights: AccessRights.allAccess,
     );
-    key.createValue(const RegistryValue.int32('ProxyEnable', 0));
-    key.close();
-    _windowsRefresh();
-  }
-
-  bool _windowsProxyIsLoopback() {
     try {
-      final key = Registry.openPath(
-        RegistryHive.currentUser,
-        path: r'Software\Microsoft\Windows\CurrentVersion\Internet Settings',
-      );
-      final enabled = key.getIntValue('ProxyEnable') ?? 0;
-      final server = key.getStringValue('ProxyServer') ?? '';
+      final curEnable = key.getIntValue('ProxyEnable') ?? 0;
+      final curServer = key.getStringValue('ProxyServer') ?? '';
+      if (curEnable != 1 || curServer != '127.0.0.1:${snapshot.port}') {
+        return;
+      }
+      key.createValue(RegistryValue.int32('ProxyEnable', backup.enabled));
+      if (backup.server != null) {
+        key.createValue(RegistryValue.string('ProxyServer', backup.server!));
+      } else {
+        try {
+          key.deleteValue('ProxyServer');
+        } catch (_) {}
+      }
+      if (backup.override != null) {
+        key.createValue(
+            RegistryValue.string('ProxyOverride', backup.override!));
+      } else {
+        try {
+          key.deleteValue('ProxyOverride');
+        } catch (_) {}
+      }
+    } finally {
       key.close();
-      return enabled == 1 &&
-          _loopbackHosts.any((h) => server.startsWith(h));
-    } catch (_) {
-      return false;
     }
+    _windowsRefresh();
   }
 
   void _windowsRefresh() {
@@ -261,6 +806,55 @@ class SystemProxyManager {
       const internetOptionRefresh = 37;
       internetSetOption(0, internetOptionSettingsChanged, nullptr, 0);
       internetSetOption(0, internetOptionRefresh, nullptr, 0);
+    } catch (_) {}
+  }
+
+  // --- Snapshot persistence ---
+
+  Future<void> _saveSnapshot(SystemProxySnapshot snapshot) async {
+    final file = File(_paths.proxyBackupPath);
+    final tmp = File('${_paths.proxyBackupPath}.tmp');
+    await tmp.writeAsString(jsonEncode(snapshot.toJson()), flush: true);
+    await tmp.rename(file.path);
+  }
+
+  Future<SystemProxySnapshot?> _loadSnapshot() async {
+    final file = File(_paths.proxyBackupPath);
+    if (!file.existsSync()) return null;
+    try {
+      final raw = jsonDecode(await file.readAsString());
+      if (raw is Map<String, dynamic>) {
+        return SystemProxySnapshot.fromJson(raw);
+      }
+    } catch (e) {
+      l.w('system_proxy: corrupt proxy backup ignored: $e');
+    }
+    return null;
+  }
+
+  SystemProxySnapshot? _loadSnapshotSync() {
+    final file = File(_paths.proxyBackupPath);
+    if (!file.existsSync()) return null;
+    try {
+      final raw = jsonDecode(file.readAsStringSync());
+      if (raw is Map<String, dynamic>) {
+        return SystemProxySnapshot.fromJson(raw);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _deleteSnapshot() async {
+    try {
+      final file = File(_paths.proxyBackupPath);
+      if (file.existsSync()) await file.delete();
+    } catch (_) {}
+  }
+
+  void _deleteSnapshotSync() {
+    try {
+      final file = File(_paths.proxyBackupPath);
+      if (file.existsSync()) file.deleteSync();
     } catch (_) {}
   }
 }

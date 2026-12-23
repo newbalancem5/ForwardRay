@@ -36,6 +36,58 @@ class AppLocalizationsRu extends AppLocalizations {
   String get connecting => 'Подключение…';
 
   @override
+  String get disconnecting => 'Отключение…';
+
+  @override
+  String get reconnecting => 'Переподключение…';
+
+  @override
+  String get compactWindow => 'Компактное окно';
+
+  @override
+  String get fullWindow => 'Развернуть окно';
+
+  @override
+  String get hideAddress => 'Скрыть IP';
+
+  @override
+  String get showAddress => 'Показать IP';
+
+  @override
+  String get checkAddress => 'Проверить IP';
+
+  @override
+  String get checkAddressHint =>
+      'Проверить внешний IP и страну ForwardRay через ipwho.is. Маршрут других приложений может отличаться.';
+
+  @override
+  String get addressFailed => 'IP недоступен';
+
+  @override
+  String get checkingAddress => 'Проверяем IP…';
+
+  @override
+  String get lastMinute => 'За 60 секунд';
+
+  @override
+  String get sessionTime => 'Время подключения';
+
+  @override
+  String get previousTotals => 'Прошлый сеанс';
+
+  @override
+  String get startProxy => 'Запускаем прокси';
+
+  @override
+  String get stopProxy => 'Останавливаем прокси';
+
+  @override
+  String get retryConnection => 'Повторить подключение';
+
+  @override
+  String get directMode => 'Прямое соединение';
+
+  @override
   String get statusConnected => 'Подключено';
 
   @override
@@ -49,6 +101,31 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tapToDisconnect => 'Нажмите, чтобы отключиться';
+
+  @override
+  String get tapToCancelReconnect => 'Нажмите, чтобы отменить переподключение';
+
+  @override
+  String get cancelReconnect => 'Отменить переподключение';
+
+  @override
+  String reconnectingIn(int attempt, int total, int seconds) {
+    return 'Переподключение (попытка $attempt/$total) через $seconds с…';
+  }
+
+  @override
+  String reconnectingAttempt(int attempt, int total) {
+    return 'Переподключение (попытка $attempt/$total)…';
+  }
+
+  @override
+  String get serverUnreachable =>
+      'Сервер недоступен или через него нет доступа в интернет';
+
+  @override
+  String coreExitedUnexpectedly(int code) {
+    return 'Ядро sing-box неожиданно завершилось (код $code)';
+  }
 
   @override
   String get selectedServer => 'Выбранный сервер';
@@ -327,6 +404,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get autoConnect => 'Автоподключение при запуске';
 
   @override
+  String get autoReconnect => 'Автопереподключение';
+
+  @override
+  String get autoReconnectDesc =>
+      'Автоматически переподключаться при сбое ядра или смене сети';
+
+  @override
   String get settingsNetwork => 'Сеть';
 
   @override
@@ -388,4 +472,284 @@ class AppLocalizationsRu extends AppLocalizations {
   String confirmDeleteSub(String name) {
     return 'Удалить подписку «$name»? Её серверы тоже будут удалены.';
   }
+
+  @override
+  String get connectionModeTitle => 'Режим подключения';
+
+  @override
+  String get connectionModeDesc => 'Способ перехвата сетевого трафика';
+
+  @override
+  String get connModeProxy => 'Системный прокси';
+
+  @override
+  String get connModeTun => 'TUN (все приложения)';
+
+  @override
+  String get connModeTunNote =>
+      'TUN перехватывает приложения и дочерние процессы, игнорирующие системный прокси (запрашивает права администратора один раз за сессию).';
+
+  @override
+  String get elevationCancelled =>
+      'Для режима TUN требуются права администратора';
+
+  @override
+  String get killSwitchTitle => 'Kill Switch';
+
+  @override
+  String get killSwitchDesc =>
+      'Блокировать трафик мимо VPN при падении sing-box или обрыве сети во время переподключения';
+
+  @override
+  String get killSwitchActiveBanner =>
+      'Kill Switch активен — трафик мимо VPN заблокирован';
+
+  @override
+  String get disableKillSwitch => 'Отключить';
+
+  @override
+  String get routingProfilesTitle => 'Профили маршрутизации';
+
+  @override
+  String get routingProfilesDesc =>
+      'Быстрое переключение сценариев для работы, браузера, игр или всех приложений';
+
+  @override
+  String get profileAll => 'Все приложения';
+
+  @override
+  String get profileWork => 'Работа';
+
+  @override
+  String get profileBrowser => 'Браузер';
+
+  @override
+  String get profileGames => 'Игры';
+
+  @override
+  String get saveProfile => 'Сохранить текущий';
+
+  @override
+  String get profileNameHint => 'Название профиля';
+
+  @override
+  String profileApplied(String name) {
+    return 'Применён профиль «$name»';
+  }
+
+  @override
+  String get perAppTunNote =>
+      'В режиме TUN перехватываются все сокеты выбранных приложений, включая дочерние процессы вроде language_server.';
+
+  @override
+  String get appDiagnostics => 'Диагностика процессов';
+
+  @override
+  String appDiagnosticsTitle(String app) {
+    return 'Дочерние процессы: $app';
+  }
+
+  @override
+  String get appDiagnosticsEmpty =>
+      'Запущенные процессы этого приложения не найдены. Запустите приложение и обновите.';
+
+  @override
+  String get appDiagnosticsProxyWarning =>
+      'В режиме системного прокси sing-box не видит трафик этих процессов. Дочерние процессы могут идти мимо прокси — переключитесь в режим TUN.';
+
+  @override
+  String get routeEffectiveProxy => 'Прокси';
+
+  @override
+  String get routeEffectiveDirect => 'Напрямую';
+
+  @override
+  String get routeEffectiveMixed => 'Смешанно';
+
+  @override
+  String get routeEffectiveUnknown => 'Нет трафика';
+
+  @override
+  String get ruleMatched => 'Подпадает под правило';
+
+  @override
+  String get ruleNotMatched => 'Не подпадает';
+
+  @override
+  String get networkDiagnostics => 'Проверка сети';
+
+  @override
+  String get networkDiagnosticsTitle => 'IPv4 / IPv6 / DNS / Страна выхода';
+
+  @override
+  String get runCheck => 'Проверить';
+
+  @override
+  String get checking => 'Проверка…';
+
+  @override
+  String get ipv4Address => 'IPv4';
+
+  @override
+  String get ipv6Address => 'IPv6';
+
+  @override
+  String get ipv6NotDetected => 'Недоступен (утечки IPv6 нет)';
+
+  @override
+  String get exitCountry => 'Страна выхода';
+
+  @override
+  String get dnsResolver => 'DNS-резолвер';
+
+  @override
+  String get ispLabel => 'Провайдер';
+
+  @override
+  String get notAvailable => 'Недоступно';
+
+  @override
+  String get activeConnectionsTitle => 'Активные маршруты';
+
+  @override
+  String get noActiveConnections => 'Активных соединений пока нет';
+
+  @override
+  String get refresh => 'Обновить';
+
+  @override
+  String get searchServers => 'Поиск серверов…';
+
+  @override
+  String get favoritesOnly => 'Избранные';
+
+  @override
+  String get sortManual => 'По умолчанию';
+
+  @override
+  String get sortLatency => 'По задержке';
+
+  @override
+  String get sortName => 'По названию';
+
+  @override
+  String get sortCountry => 'По стране';
+
+  @override
+  String get selectBestServer => 'Лучший сервер';
+
+  @override
+  String bestServerSelected(String name, int ms) {
+    return 'Выбран самый быстрый сервер: $name ($ms мс)';
+  }
+
+  @override
+  String get noReachableServer => 'Не найдено ни одного доступного сервера';
+
+  @override
+  String get setAsBackup => 'Сделать резервным';
+
+  @override
+  String get clearBackup => 'Убрать из резервных';
+
+  @override
+  String get backupServerBadge => 'Резервный';
+
+  @override
+  String get importFromFile => 'Импорт из файла…';
+
+  @override
+  String get importFromQr => 'Импорт из QR-изображения…';
+
+  @override
+  String get qrDecodeFailed => 'Не удалось распознать QR-код на изображении';
+
+  @override
+  String serversAddedWithDupes(int added, int duplicates) {
+    return 'Добавлено: $added, дубликатов пропущено: $duplicates';
+  }
+
+  @override
+  String get addToFavorites => 'В избранное';
+
+  @override
+  String get removeFromFavorites => 'Убрать из избранного';
+
+  @override
+  String trafficUsed(String used, String total) {
+    return 'Использовано $used из $total';
+  }
+
+  @override
+  String trafficRemaining(String remaining) {
+    return 'Осталось: $remaining';
+  }
+
+  @override
+  String expiresOn(String date) {
+    return 'Истекает: $date';
+  }
+
+  @override
+  String subscriptionExpired(String date) {
+    return 'Истекла ($date)';
+  }
+
+  @override
+  String get autoUpdateInterval => 'Автообновление';
+
+  @override
+  String get autoUpdateOff => 'Выкл';
+
+  @override
+  String everyHours(int hours) {
+    return 'Каждые $hours ч';
+  }
+
+  @override
+  String get autoFailover => 'Резервный сервер при обрыве';
+
+  @override
+  String get autoFailoverDesc =>
+      'Переключаться на резервный сервер, если автопереподключение не удалось';
+
+  @override
+  String get notifyOnDisconnect => 'Уведомления об обрыве';
+
+  @override
+  String get notifyOnDisconnectDesc =>
+      'Показывать системное уведомление при неожиданном обрыве VPN';
+
+  @override
+  String get globalHotkey => 'Горячая клавиша подключения (⌘⇧V)';
+
+  @override
+  String get globalHotkeyDesc =>
+      'Включать и отключать VPN из любого приложения';
+
+  @override
+  String get settingsBackupTitle => 'Резервная копия настроек';
+
+  @override
+  String get settingsBackupDesc =>
+      'Экспорт и импорт настроек, правил маршрутизации и профилей без секретов';
+
+  @override
+  String get exportBackup => 'Скопировать JSON';
+
+  @override
+  String get importBackup => 'Импорт копии…';
+
+  @override
+  String get backupCopied =>
+      'Резервная копия (без секретов) скопирована в буфер';
+
+  @override
+  String get backupImported => 'Резервная копия настроек импортирована';
+
+  @override
+  String get backupImportFailed => 'Некорректный JSON резервной копии';
+
+  @override
+  String get importBackupHint => 'Вставьте JSON резервной копии ForwardRay';
 }

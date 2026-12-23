@@ -1,6 +1,6 @@
 import 'dart:io';
 
-/// Lists user-facing running applications for the per-app picker.
+/// Lists running applications and installed macOS bundles for the per-app picker.
 ///
 /// macOS entries are `.app` bundle paths (`/Applications/Arc.app`) — the
 /// config builder matches them by path prefix so helper processes inside the
@@ -28,16 +28,69 @@ class RunningAppsLister {
         : base;
   }
 
-  Future<List<String>> _mac() async {
-    final result = await Process.run('ps', ['-axo', 'comm=']);
+  // The picker used to require the app to be running. Include installed
+  // bundles so that users can select an app before opening its first socket.
+  Future<Set<String>> _installedBundles() async {
+    final home = Platform.environment['HOME'];
     final bundles = <String>{};
-    for (final line in (result.stdout as String).split('\n')) {
-      final path = line.trim();
-      // Outermost .app bundle the binary lives in; skip system agents.
-      final i = path.indexOf('.app/');
-      if (!path.startsWith('/') || i < 0) continue;
-      if (path.startsWith('/System/Library/')) continue;
-      bundles.add(path.substring(0, i + 4));
+    for (final root in ['/Applications', if (home != null) '$home/Applications']) {
+      try {
+        await for (final entry in Directory(root).list(followLinks: false)) {
+          if (entry is Directory && entry.path.endsWith('.app')) {
+            bundles.add(entry.path);
+          }
+        }
+      } on FileSystemException {
+        // A missing user Applications directory is normal.
+      }
+    }
+    return bundles;
+  }
+
+  /// Resolve manually entered names (including old saved selections) to a
+  /// single installed bundle. Never guess between two copies of the same app.
+  Future<List<String>> resolveSelections(List<String> entries) async {
+    if (!Platform.isMacOS || entries.every((e) => e.contains('/'))) {
+      return entries;
+    }
+    return resolveMacNames(entries, await _installedBundles());
+  }
+
+  static List<String> resolveMacNames(
+    Iterable<String> entries,
+    Iterable<String> bundles,
+  ) {
+    final byName = <String, Set<String>>{};
+    for (final bundle in bundles) {
+      final name = label(bundle).toLowerCase();
+      (byName[name] ??= <String>{}).add(bundle);
+    }
+    final result = <String>{};
+    for (final raw in entries) {
+      final entry = raw.trim();
+      if (entry.isEmpty) continue;
+      final name = entry.toLowerCase();
+      final matches = byName[name.endsWith('.app')
+          ? name.substring(0, name.length - 4)
+          : name];
+      result.add(matches?.length == 1 ? matches!.single : entry);
+    }
+    return result.toList();
+  }
+
+  Future<List<String>> _mac() async {
+    final bundles = await _installedBundles();
+    try {
+      final result = await Process.run('ps', ['-axo', 'comm=']);
+      for (final line in (result.stdout as String).split('\n')) {
+        final path = line.trim();
+        final i = path.indexOf('.app/');
+        if (!path.startsWith('/') || i < 0) continue;
+        if (path.startsWith('/System/Library/')) continue;
+        bundles.add(path.substring(0, i + 4));
+      }
+    } on ProcessException {
+      // The installed apps are still selectable if ps is unavailable.
     }
     return _sorted(bundles);
   }

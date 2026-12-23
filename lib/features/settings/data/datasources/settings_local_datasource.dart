@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../../core/security/file_permissions.dart';
 import '../../../../core/storage/app_paths.dart';
 import '../../domain/entities/app_settings.dart';
 import '../models/app_settings_model.dart';
@@ -20,6 +21,8 @@ class SettingsLocalDataSource {
   }
 
   Future<void> write(AppSettings settings) async {
-    await _paths.file('settings.json').writeAsString(jsonEncode(settings.toJson()));
+    final file = _paths.file('settings.json');
+    await file.writeAsString(jsonEncode(settings.toJson()));
+    await FilePermissions.restrictToOwner(file.path);
   }
 }

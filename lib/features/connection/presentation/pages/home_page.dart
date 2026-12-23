@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../settings/domain/entities/app_settings.dart';
+import '../connection_labels.dart';
+import '../widgets/animated_power_button.dart';
+import '../widgets/network_diagnostics_dialog.dart';
+import '../widgets/session_address.dart';
+import '../widgets/session_traffic.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/common.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -12,146 +19,442 @@ import '../../domain/entities/connection_status.dart';
 import '../cubit/connection_cubit.dart';
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  const HomePage({
+    super.key,
+    this.compact = false,
+    this.onCompact,
+    this.onRoutes,
+  });
+  final bool compact;
+  final VoidCallback? onCompact, onRoutes;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return PageScaffold(
-      title: l.navHome,
-      scrollable: true,
-      child: BlocBuilder<ConnectionCubit, ConnectionUiState>(
-        builder: (context, state) {
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 12),
-                  Center(child: _ConnectButton(status: state.status)),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: Text(
-                      state.status == ConnectionStatus.connected
-                          ? l.tapToDisconnect
-                          : l.tapToConnect,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              compact ? 16 : 28,
+              compact ? 6 : 14,
+              compact ? 8 : 20,
+              0,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    compact ? 'ForwardRay' : l.navHome,
+                    style:
+                        (compact
+                                ? Theme.of(context).textTheme.titleMedium
+                                : Theme.of(context).textTheme.headlineSmall)
+                            ?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 24),
-                  if (!state.coreInstalled) ...[
-                    _CoreSetupCard(state: state),
-                    const SizedBox(height: 16),
-                  ],
-                  if (state.status == ConnectionStatus.error &&
-                      state.error != null &&
-                      state.error != 'CORE_NOT_FOUND')
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: _ErrorBanner(message: _mapError(l, state.error!)),
-                    ),
-                  const _SelectedServerCard(),
-                  const SizedBox(height: 16),
-                  _TrafficGrid(state: state),
-                ],
+                ),
+                IconButton(
+                  tooltip: l.networkDiagnostics,
+                  onPressed: () => NetworkDiagnosticsDialog.show(context),
+                  icon: const Icon(Icons.network_check, size: 20),
+                ),
+                IconButton(
+                  tooltip: compact ? l.fullWindow : l.compactWindow,
+                  onPressed: onCompact,
+                  icon: Icon(
+                    compact ? Icons.open_in_full : Icons.close_fullscreen,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                compact ? 12 : 24,
+                0,
+                compact ? 12 : 24,
+                16,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: BlocBuilder<ConnectionCubit, ConnectionUiState>(
+                    buildWhen: (a, b) =>
+                        a.status != b.status ||
+                        a.reconnectAttempt != b.reconnectAttempt ||
+                        a.reconnectTotalAttempts != b.reconnectTotalAttempts ||
+                        a.reconnectCountdown != b.reconnectCountdown ||
+                        a.connectedAt != b.connectedAt ||
+                        a.error != b.error ||
+                        a.coreInstalled != b.coreInstalled ||
+                        a.coreDownloading != b.coreDownloading ||
+                        a.coreDownloadProgress != b.coreDownloadProgress ||
+                        a.killSwitchActive != b.killSwitchActive,
+                    builder: (context, state) {
+                      final status = state.status;
+                      final quiet = MediaQuery.disableAnimationsOf(context);
+                      final small =
+                          compact || MediaQuery.sizeOf(context).height < 630;
+                      final scheme = Theme.of(context).colorScheme;
+                      final hint = switch (status) {
+                        ConnectionStatus.connected => l.tapToDisconnect,
+                        ConnectionStatus.disconnecting => l.stopProxy,
+                        ConnectionStatus.connecting => l.startProxy,
+                        ConnectionStatus.reconnecting => l.tapToCancelReconnect,
+                        ConnectionStatus.error => l.retryConnection,
+                        ConnectionStatus.disconnected => l.tapToConnect,
+                      };
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: AnimatedPowerButton(
+                              size: compact
+                                  ? 150
+                                  : small
+                                  ? 158
+                                  : 194,
+                              status: status,
+                              onTap: () =>
+                                  context.read<ConnectionCubit>().toggle(),
+                            ),
+                          ),
+                          Semantics(
+                            liveRegion: true,
+                            child: AnimatedSwitcher(
+                              duration: quiet
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 200),
+                              child: Text(
+                                status.label(l),
+                                key: ValueKey(status),
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: status == ConnectionStatus.error
+                                          ? statusColor(status)
+                                          : null,
+                                    ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          DefaultTextStyle.merge(
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 9,
+                              children: [
+                                if (state.connectedAt != null)
+                                  _Uptime(state.connectedAt!),
+                                if (state.connectedAt == null || !compact)
+                                  Text(hint),
+                              ],
+                            ),
+                          ),
+                          if (state.activePort != null)
+                            Center(
+                              child: SessionAddress(
+                                key: ValueKey(state.connectedAt),
+                                port: state.activePort!,
+                              ),
+                            )
+                          else
+                            const SizedBox(height: 44),
+                          if (!state.coreInstalled) ...[
+                            _CoreSetupCard(state: state),
+                            const SizedBox(height: 12),
+                          ],
+                          if (state.killSwitchActive && !state.isConnected)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: _KillSwitchBanner(),
+                            ),
+                          if (status == ConnectionStatus.reconnecting &&
+                              state.reconnectAttempt > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _AutoReconnectBanner(state: state),
+                            ),
+                          if (status == ConnectionStatus.error &&
+                              state.error != null &&
+                              state.error != 'CORE_NOT_FOUND')
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _ErrorBanner(
+                                message: _mapError(l, state.error!),
+                              ),
+                            ),
+                          SectionCard(
+                            padding: EdgeInsets.zero,
+                            child: Column(
+                              children: [
+                                _SelectedServerCard(compact: compact),
+                                const Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                ),
+                                _RouteSummary(
+                                  onTap: onRoutes,
+                                  compact: compact,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SessionTraffic(
+                            compact: compact,
+                            started: state.connectedAt,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
 
-  String _mapError(AppLocalizations l, String error) => switch (error) {
-        'NO_NODE' => l.noServerSelected,
-        'CORE_NOT_FOUND' => l.coreNotInstalled,
-        _ => error,
-      };
+  String _mapError(AppLocalizations l, String error) {
+    if (error.startsWith('CORE_EXITED:')) {
+      final code = int.tryParse(error.substring('CORE_EXITED:'.length)) ?? -1;
+      return l.coreExitedUnexpectedly(code);
+    }
+    return switch (error) {
+      'NO_NODE' => l.noServerSelected,
+      'CORE_NOT_FOUND' => l.coreNotInstalled,
+      'PROXY_UNREACHABLE' => l.serverUnreachable,
+      'ELEVATION_CANCELLED' => l.elevationCancelled,
+      _ => error,
+    };
+  }
 }
 
-class _ConnectButton extends StatelessWidget {
-  const _ConnectButton({required this.status});
-
-  final ConnectionStatus status;
+class _KillSwitchBanner extends StatelessWidget {
+  const _KillSwitchBanner();
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final isConnected = status == ConnectionStatus.connected;
-    final isConnecting = status == ConnectionStatus.connecting;
-
-    final Color color = switch (status) {
-      ConnectionStatus.connected => AppTheme.connectedColor,
-      ConnectionStatus.connecting => AppTheme.seed,
-      _ => AppTheme.seed.withValues(alpha: 0.85),
-    };
-
-    final label = switch (status) {
-      ConnectionStatus.connected => l.statusConnected,
-      ConnectionStatus.connecting => l.connecting,
-      _ => l.statusDisconnected,
-    };
-
-    return Semantics(
-      button: true,
-      label: isConnected ? l.disconnect : l.connect,
-      child: GestureDetector(
-        onTap: isConnecting
-            ? null
-            : () => context.read<ConnectionCubit>().toggle(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-          width: 180,
-          height: 180,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: 0.45),
-                blurRadius: 36,
-                spreadRadius: 2,
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.shield_outlined, color: scheme.onErrorContainer, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              l.killSwitchActiveBanner,
+              style: TextStyle(
+                color: scheme.onErrorContainer,
+                fontWeight: FontWeight.w600,
               ),
-            ],
+            ),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (isConnecting)
-                const SizedBox(
-                  width: 46,
-                  height: 46,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    valueColor: AlwaysStoppedAnimation(Colors.white),
-                  ),
-                )
-              else
-                const Icon(Icons.power_settings_new,
-                    size: 56, color: Colors.white),
-              const SizedBox(height: 12),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                ),
-              ),
-            ],
+          TextButton(
+            onPressed: () => context.read<ConnectionCubit>().disconnect(),
+            child: Text(l.disableKillSwitch),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AutoReconnectBanner extends StatelessWidget {
+  const _AutoReconnectBanner({required this.state});
+
+  final ConnectionUiState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final countdown = state.reconnectCountdown;
+    final message = countdown != null
+        ? l.reconnectingIn(
+            state.reconnectAttempt,
+            state.reconnectTotalAttempts,
+            countdown,
+          )
+        : l.reconnectingAttempt(
+            state.reconnectAttempt,
+            state.reconnectTotalAttempts,
+          );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.sync, color: scheme.onTertiaryContainer, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: scheme.onTertiaryContainer),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => context.read<ConnectionCubit>().cancelReconnect(),
+            child: Text(l.cancel),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Uptime extends StatefulWidget {
+  const _Uptime(this.started);
+  final DateTime started;
+  @override
+  State<_Uptime> createState() => _UptimeState();
+}
+
+class _UptimeState extends State<_Uptime> {
+  late final Timer _timer;
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final elapsed = DateTime.now().difference(widget.started);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return Tooltip(
+      message: AppLocalizations.of(context).sessionTime,
+      child: Text(
+        '${two(elapsed.inHours)}:${two(elapsed.inMinutes % 60)}:${two(elapsed.inSeconds % 60)}',
+        style: const TextStyle(
+          fontFeatures: [FontFeature.tabularFigures()],
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
   }
 }
 
+class _RouteSummary extends StatelessWidget {
+  const _RouteSummary({required this.onTap, required this.compact});
+  final VoidCallback? onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final s = context.watch<SettingsCubit>().settings;
+    final mode = switch (s.routingMode) {
+      RoutingMode.global => l.modeGlobal,
+      RoutingMode.direct => l.modeDirect,
+      RoutingMode.rule => l.modeRule,
+    };
+    final count = s.perAppApps.toSet().length;
+    final apps = s.perAppMode == PerAppMode.off || count == 0
+        ? l.perAppModeOff
+        : '${s.perAppMode == PerAppMode.include ? l.perAppModeInclude : l.perAppModeExclude} · $count';
+    final summary = s.routingMode == RoutingMode.direct
+        ? l.directMode
+        : '$mode · $apps';
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: compact ? 9 : 12,
+          horizontal: 16,
+        ),
+        child: Row(
+          children: [
+            const _Symbol(Icons.alt_route_rounded),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _Detail(label: l.routingMode, value: summary),
+            ),
+            const Icon(Icons.chevron_right, size: 19),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Symbol extends StatelessWidget {
+  const _Symbol(this.icon);
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, color: color, size: 19),
+    );
+  }
+}
+
+class _Detail extends StatelessWidget {
+  const _Detail({required this.label, required this.value});
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        value,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+    ],
+  );
+}
+
 class _SelectedServerCard extends StatelessWidget {
-  const _SelectedServerCard();
+  const _SelectedServerCard({required this.compact});
+  final bool compact;
 
   Future<void> _openPicker(BuildContext context) {
     return showModalBottomSheet<void>(
@@ -169,88 +472,56 @@ class _SelectedServerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    // Rebuild when nodes or the selection (in settings) change.
-    context.watch<NodesCubit>();
-    context.watch<SettingsCubit>();
-    final node = context.read<NodesCubit>().selectedNode;
-    final scheme = Theme.of(context).colorScheme;
-
-    return SectionCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: () => _openPicker(context),
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(Icons.dns, color: scheme.primary),
+    final nodes = context.watch<NodesCubit>();
+    context.select<SettingsCubit, String?>((c) => c.settings.selectedNodeId);
+    final node = nodes.selectedNode;
+    final latency = nodes.state.latencies[node?.id];
+    return InkWell(
+      onTap: () => _openPicker(context),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: compact ? 9 : 12,
+          horizontal: 16,
+        ),
+        child: Row(
+          children: [
+            const _Symbol(Icons.dns_outlined),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _Detail(
+                label: node == null
+                    ? l.selectedServer
+                    : '${l.selectedServer} · ${node.protocol.label}',
+                value: node?.name ?? l.noServerSelected,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l.selectedServer,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      node?.name ?? l.noServerSelected,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w700),
-                    ),
-                    if (node != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        node.displayServer,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 12, color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (node != null) ...[
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    node.protocol.label,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSecondaryContainer,
-                    ),
+            ),
+            if (node != null && compact && latency == null)
+              IconButton(
+                tooltip: l.testLatency,
+                onPressed: () => nodes.ping(node.id),
+                icon: const Icon(Icons.network_check, size: 19),
+              )
+            else if (node != null)
+              TextButton.icon(
+                onPressed: () => nodes.ping(node.id),
+                icon: const Icon(Icons.network_check, size: 17),
+                label: Text(
+                  latency == null
+                      ? l.testLatency
+                      : latency < 0
+                      ? l.timeout
+                      : l.ms(latency),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: latency == null
+                        ? null
+                        : latencyColor(latency, Theme.of(context).colorScheme),
                   ),
                 ),
-                const SizedBox(width: 10),
-              ],
-              Tooltip(
-                message: l.tapToChangeServer,
-                child: Icon(Icons.unfold_more, color: scheme.onSurfaceVariant),
               ),
-            ],
-          ),
+            const Icon(Icons.chevron_right, size: 19),
+          ],
         ),
       ),
     );
@@ -272,6 +543,7 @@ class _ServerPickerSheet extends StatelessWidget {
 
   Future<void> _select(BuildContext context, ProxyNode node) async {
     Navigator.of(context).pop();
+    if (settings.settings.selectedNodeId == node.id) return;
     await settings.selectNode(node.id);
     await connection.reconnectIfActive();
   }
@@ -295,7 +567,9 @@ class _ServerPickerSheet extends StatelessWidget {
                 child: Text(
                   l.selectServer,
                   style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -366,8 +640,8 @@ class _PickerTile extends StatelessWidget {
     final String latencyText = latency == null
         ? l.untested
         : latency! < 0
-            ? l.timeout
-            : l.ms(latency!);
+        ? l.timeout
+        : l.ms(latency!);
 
     return SectionCard(
       padding: EdgeInsets.zero,
@@ -417,7 +691,9 @@ class _PickerTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w700),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -425,7 +701,9 @@ class _PickerTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 12, color: scheme.onSurfaceVariant),
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -440,66 +718,15 @@ class _PickerTile extends StatelessWidget {
               Text(
                 latencyText,
                 style: TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w600, color: color),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _TrafficGrid extends StatelessWidget {
-  const _TrafficGrid({required this.state});
-
-  final ConnectionUiState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final tiles = [
-      StatTile(
-        icon: Icons.arrow_upward,
-        label: l.uploadSpeed,
-        value: formatSpeed(state.traffic.up),
-        color: const Color(0xFFE0593F),
-      ),
-      StatTile(
-        icon: Icons.arrow_downward,
-        label: l.downloadSpeed,
-        value: formatSpeed(state.traffic.down),
-        color: const Color(0xFF2BBF6A),
-      ),
-      StatTile(
-        icon: Icons.upload,
-        label: l.totalUp,
-        value: formatBytes(state.totals.up),
-      ),
-      StatTile(
-        icon: Icons.download,
-        label: l.totalDown,
-        value: formatBytes(state.totals.down),
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final twoCols = constraints.maxWidth < 560;
-        final perRow = twoCols ? 2 : 4;
-        const spacing = 12.0;
-        const tileHeight = 84.0; // fixed so all tiles match, even with 2-line labels
-        final itemWidth =
-            (constraints.maxWidth - spacing * (perRow - 1)) / perRow;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final t in tiles)
-              SizedBox(width: itemWidth, height: tileHeight, child: t),
-          ],
-        );
-      },
     );
   }
 }
@@ -545,10 +772,15 @@ class _CoreSetupCard extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final downloading = state.coreDownloading;
-    final pct = (state.coreDownloadProgress * 100).clamp(0, 100).toStringAsFixed(0);
+    final pct = (state.coreDownloadProgress * 100)
+        .clamp(0, 100)
+        .toStringAsFixed(0);
     final err = state.error;
     final showError =
-        !downloading && err != null && err != 'CORE_NOT_FOUND' && err != 'NO_NODE';
+        !downloading &&
+        err != null &&
+        err != 'CORE_NOT_FOUND' &&
+        err != 'NO_NODE';
 
     return SectionCard(
       child: Row(
@@ -560,8 +792,10 @@ class _CoreSetupCard extends StatelessWidget {
               color: scheme.tertiaryContainer,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(Icons.download_for_offline_outlined,
-                color: scheme.onTertiaryContainer),
+            child: Icon(
+              Icons.download_for_offline_outlined,
+              color: scheme.onTertiaryContainer,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -584,9 +818,13 @@ class _CoreSetupCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text('$pct%',
-                      style: TextStyle(
-                          fontSize: 12, color: scheme.onSurfaceVariant)),
+                  Text(
+                    '$pct%',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ] else if (showError) ...[
                   const SizedBox(height: 4),
                   Text(

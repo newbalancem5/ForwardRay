@@ -43,6 +43,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   archive: ^4.0.9
+  crypto: ^3.0.6
   l: ^5.0.1
 
 dev_dependencies:

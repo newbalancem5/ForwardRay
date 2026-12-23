@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../../core/widgets/common.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -30,6 +31,8 @@ class SettingsPage extends StatelessWidget {
               _networkCard(context, l, settings),
               const SizedBox(height: 16),
               _coreCard(context, l),
+              const SizedBox(height: 16),
+              _backupCard(context, l),
               const SizedBox(height: 16),
               _aboutCard(context, l),
             ],
@@ -115,6 +118,32 @@ class SettingsPage extends StatelessWidget {
             value: settings.autoConnectOnStart,
             onChanged: (v) =>
                 cubit.save(settings.copyWith(autoConnectOnStart: v)),
+          ),
+          SwitchListTile(
+            title: Text(l.autoReconnect),
+            subtitle: Text(l.autoReconnectDesc),
+            value: settings.autoReconnect,
+            onChanged: (v) => cubit.save(settings.copyWith(autoReconnect: v)),
+          ),
+          SwitchListTile(
+            title: Text(l.autoFailover),
+            subtitle: Text(l.autoFailoverDesc),
+            value: settings.autoFailover,
+            onChanged: (v) => cubit.save(settings.copyWith(autoFailover: v)),
+          ),
+          SwitchListTile(
+            title: Text(l.notifyOnDisconnect),
+            subtitle: Text(l.notifyOnDisconnectDesc),
+            value: settings.notifyOnDisconnect,
+            onChanged: (v) =>
+                cubit.save(settings.copyWith(notifyOnDisconnect: v)),
+          ),
+          SwitchListTile(
+            title: Text(l.globalHotkey),
+            subtitle: Text(l.globalHotkeyDesc),
+            value: settings.globalHotkeyEnabled,
+            onChanged: (v) =>
+                cubit.save(settings.copyWith(globalHotkeyEnabled: v)),
           ),
         ],
       ),
@@ -223,38 +252,73 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  // 5) About
-  Widget _aboutCard(BuildContext context, AppLocalizations l) {
+  // 5) Secret-free settings backup (6.10)
+  Widget _backupCard(BuildContext context, AppLocalizations l) {
     return SectionCard(
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: const Color(0xFF5B6CFF),
-              borderRadius: BorderRadius.circular(12),
+          FieldLabel(l.settingsBackupTitle),
+          Text(
+            l.settingsBackupDesc,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            child: const Icon(Icons.bolt, color: Colors.white),
           ),
-          const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
             children: [
-              const Text('ForwardRay',
-                  style:
-                      TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              Text(
-                l.version('1.0.0'),
-                style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+              OutlinedButton.icon(
+                onPressed: () {
+                  final json = context
+                      .read<SettingsCubit>()
+                      .exportBackupWithoutSecrets();
+                  Clipboard.setData(ClipboardData(text: json));
+                  showSnack(context, l.backupCopied);
+                },
+                icon: const Icon(Icons.copy_all, size: 18),
+                label: Text(l.exportBackup),
+              ),
+              FilledButton.icon(
+                onPressed: () => _importBackup(context, l),
+                icon: const Icon(Icons.upload_file, size: 18),
+                label: Text(l.importBackup),
               ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _importBackup(BuildContext context, AppLocalizations l) async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => TextPromptDialog(
+        title: l.importBackup,
+        confirmLabel: l.save,
+        hint: l.importBackupHint,
+        minLines: 6,
+        maxLines: 14,
+        width: 520,
+      ),
+    );
+    if (text == null || text.trim().isEmpty || !context.mounted) return;
+    try {
+      final connection = context.read<ConnectionCubit>();
+      await context.read<SettingsCubit>().importBackupWithoutSecrets(text);
+      await connection.reconnectIfActive();
+      if (context.mounted) showSnack(context, l.backupImported);
+    } catch (_) {
+      if (context.mounted) showSnack(context, l.backupImportFailed);
+    }
+  }
+
+  // 6) About
+  Widget _aboutCard(BuildContext context, AppLocalizations l) {
+    return const _AboutCard();
   }
 
   Widget _row({required String label, required Widget trailing}) {
@@ -378,6 +442,63 @@ class _CoreInstallerState extends State<_CoreInstaller> {
               : Text(l.installCore),
         ),
       ],
+    );
+  }
+}
+
+class _AboutCard extends StatefulWidget {
+  const _AboutCard();
+
+  @override
+  State<_AboutCard> createState() => _AboutCardState();
+}
+
+class _AboutCardState extends State<_AboutCard> {
+  String _version = '…';
+
+  @override
+  void initState() {
+    super.initState();
+    PackageInfo.fromPlatform().then((info) {
+      if (!mounted) return;
+      final v = info.buildNumber.isNotEmpty
+          ? '${info.version} (${info.buildNumber})'
+          : info.version;
+      setState(() => _version = v);
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return SectionCard(
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: const Color(0xFF5B6CFF),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.bolt, color: Colors.white),
+          ),
+          const SizedBox(width: 14),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('ForwardRay',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(
+                l.version(_version),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

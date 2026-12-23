@@ -1,6 +1,17 @@
 import 'package:equatable/equatable.dart';
 
+import 'routing_profile.dart';
 import 'routing_rule.dart';
+
+/// How traffic is intercepted by ForwardRay.
+enum ConnectionMode {
+  /// Configures the OS HTTP/HTTPS/SOCKS system proxy (no elevation required).
+  systemProxy,
+
+  /// Creates a virtual TUN network interface via sing-box (captures all apps,
+  /// including helpers and CLI tools that ignore OS proxy settings).
+  tun,
+}
 
 /// How traffic is routed by the core.
 enum RoutingMode { global, rule, direct }
@@ -28,14 +39,24 @@ class AppSettings extends Equatable {
     this.minimizeToTray = true,
     this.launchAtStartup = false,
     this.autoConnectOnStart = false,
+    this.autoReconnect = true,
+    this.autoFailover = true,
+    this.notifyOnDisconnect = true,
+    this.globalHotkeyEnabled = true,
+    this.subscriptionAutoUpdateHours = 24,
+    this.connectionMode = ConnectionMode.systemProxy,
+    this.killSwitch = false,
     this.routingMode = RoutingMode.rule,
     this.bypassLan = true,
     this.blockAds = false,
     this.customRules = const [],
     this.perAppMode = PerAppMode.off,
     this.perAppApps = const [],
+    this.activeRoutingProfileId,
+    this.customProfiles = const [],
     this.logLevel = 'info',
     this.selectedNodeId,
+    this.fallbackNodeId,
   });
 
   final int localPort;
@@ -46,6 +67,13 @@ class AppSettings extends Equatable {
   final bool minimizeToTray;
   final bool launchAtStartup;
   final bool autoConnectOnStart;
+  final bool autoReconnect;
+  final bool autoFailover;
+  final bool notifyOnDisconnect;
+  final bool globalHotkeyEnabled;
+  final int subscriptionAutoUpdateHours;
+  final ConnectionMode connectionMode;
+  final bool killSwitch;
   final RoutingMode routingMode;
   final bool bypassLan;
   final bool blockAds;
@@ -55,11 +83,19 @@ class AppSettings extends Equatable {
 
   final PerAppMode perAppMode;
 
-  /// Process names for [perAppMode] (executable name, e.g. `Telegram`
-  /// on macOS or `chrome.exe` on Windows).
+  /// macOS bundle paths (including helper processes) or executable names
+  /// for [perAppMode], e.g. `chrome.exe` on Windows.
   final List<String> perAppApps;
+
+  /// Active routing profile ID (built-in or user-saved), or null if custom.
+  final String? activeRoutingProfileId;
+
+  /// User-saved custom routing profiles.
+  final List<RoutingProfile> customProfiles;
+
   final String logLevel;
   final String? selectedNodeId;
+  final String? fallbackNodeId;
 
   AppSettings copyWith({
     int? localPort,
@@ -71,15 +107,27 @@ class AppSettings extends Equatable {
     bool? minimizeToTray,
     bool? launchAtStartup,
     bool? autoConnectOnStart,
+    bool? autoReconnect,
+    bool? autoFailover,
+    bool? notifyOnDisconnect,
+    bool? globalHotkeyEnabled,
+    int? subscriptionAutoUpdateHours,
+    ConnectionMode? connectionMode,
+    bool? killSwitch,
     RoutingMode? routingMode,
     bool? bypassLan,
     bool? blockAds,
     List<RoutingRule>? customRules,
     PerAppMode? perAppMode,
     List<String>? perAppApps,
+    String? activeRoutingProfileId,
+    bool clearActiveRoutingProfile = false,
+    List<RoutingProfile>? customProfiles,
     String? logLevel,
     String? selectedNodeId,
     bool clearSelectedNode = false,
+    String? fallbackNodeId,
+    bool clearFallbackNode = false,
   }) {
     return AppSettings(
       localPort: localPort ?? this.localPort,
@@ -90,15 +138,29 @@ class AppSettings extends Equatable {
       minimizeToTray: minimizeToTray ?? this.minimizeToTray,
       launchAtStartup: launchAtStartup ?? this.launchAtStartup,
       autoConnectOnStart: autoConnectOnStart ?? this.autoConnectOnStart,
+      autoReconnect: autoReconnect ?? this.autoReconnect,
+      autoFailover: autoFailover ?? this.autoFailover,
+      notifyOnDisconnect: notifyOnDisconnect ?? this.notifyOnDisconnect,
+      globalHotkeyEnabled: globalHotkeyEnabled ?? this.globalHotkeyEnabled,
+      subscriptionAutoUpdateHours:
+          subscriptionAutoUpdateHours ?? this.subscriptionAutoUpdateHours,
+      connectionMode: connectionMode ?? this.connectionMode,
+      killSwitch: killSwitch ?? this.killSwitch,
       routingMode: routingMode ?? this.routingMode,
       bypassLan: bypassLan ?? this.bypassLan,
       blockAds: blockAds ?? this.blockAds,
       customRules: customRules ?? this.customRules,
       perAppMode: perAppMode ?? this.perAppMode,
       perAppApps: perAppApps ?? this.perAppApps,
+      activeRoutingProfileId: clearActiveRoutingProfile
+          ? null
+          : (activeRoutingProfileId ?? this.activeRoutingProfileId),
+      customProfiles: customProfiles ?? this.customProfiles,
       logLevel: logLevel ?? this.logLevel,
       selectedNodeId:
           clearSelectedNode ? null : (selectedNodeId ?? this.selectedNodeId),
+      fallbackNodeId:
+          clearFallbackNode ? null : (fallbackNodeId ?? this.fallbackNodeId),
     );
   }
 
@@ -112,13 +174,23 @@ class AppSettings extends Equatable {
         minimizeToTray,
         launchAtStartup,
         autoConnectOnStart,
+        autoReconnect,
+        autoFailover,
+        notifyOnDisconnect,
+        globalHotkeyEnabled,
+        subscriptionAutoUpdateHours,
+        connectionMode,
+        killSwitch,
         routingMode,
         bypassLan,
         blockAds,
         customRules,
         perAppMode,
         perAppApps,
+        activeRoutingProfileId,
+        customProfiles,
         logLevel,
         selectedNodeId,
+        fallbackNodeId,
       ];
 }
