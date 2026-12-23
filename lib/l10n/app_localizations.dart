@@ -803,6 +803,30 @@ abstract class AppLocalizations {
   /// **'System'**
   String get languageSystem;
 
+  /// No description provided for @minimizeToDock.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize to Dock on close'**
+  String get minimizeToDock;
+
+  /// No description provided for @minimizeToDockDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen the window from the Dock. The connection stays active.'**
+  String get minimizeToDockDesc;
+
+  /// No description provided for @antigravityFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'If macOS cannot identify the app, requests to three Antigravity API hosts may use the VPN even from other apps.'**
+  String get antigravityFallback;
+
+  /// No description provided for @perAppStartHint.
+  ///
+  /// In en, this message translates to:
+  /// **'After connecting, quit and reopen the selected apps. Click an app in the list to inspect its route. If some requests still go directly, use TUN mode.'**
+  String get perAppStartHint;
+
   /// No description provided for @minimizeToTray.
   ///
   /// In en, this message translates to:

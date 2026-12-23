@@ -251,7 +251,8 @@ class ConnectionCubit extends Cubit<ConnectionUiState> {
   }
 
   Future<void> disconnect() {
-    if (_disconnectInFlight) return Future.value();
+    // Quit must wait for an already running disconnect to finish.
+    if (_disconnectInFlight) return _opChain;
     if (state.status == ConnectionStatus.disconnected &&
         !_connectInFlight &&
         !_reconnectInFlight) {

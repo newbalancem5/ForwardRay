@@ -123,6 +123,81 @@ void main() {
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
   });
 
+  SystemProxyManager manager(ProcessRunner run) => SystemProxyManager(
+        paths,
+        runProcess: run,
+        isMacOSOverride: true,
+        isWindowsOverride: false,
+        spawnWatchdog: false,
+      );
+
+  test('kill switch reconnect keeps the original backup across attempts', () async {
+    final wifi = _ServiceState(
+      secure: _Slot(enabled: true, server: '10.0.0.1', port: 3128),
+      bypass: ['internal.example'],
+    );
+    final fake = _FakeMacNetworkSetup({'Wi-Fi': wifi});
+    final mgr = manager(fake.run);
+    await mgr.enable(2080);
+    await mgr.enable(2080);
+    await mgr.disable();
+    expect(wifi.web.enabled, isFalse);
+    expect(wifi.secure.enabled, isTrue);
+    expect(wifi.secure.server, '10.0.0.1');
+    expect(wifi.socks.enabled, isFalse);
+    expect(wifi.bypass, ['internal.example']);
+  });
+
+  for (final crash in [true, false]) {
+    test('stale self pointing proxy is disabled on exit (crash=$crash)', () async {
+      _Slot stale() => _Slot(enabled: true, server: '127.0.0.1', port: 2080);
+      final wifi = _ServiceState(web: stale(), secure: stale(), socks: stale());
+      final fake = _FakeMacNetworkSetup({'Wi-Fi': wifi});
+      final mgr = manager(fake.run);
+      await mgr.enable(2080);
+      if (crash) {
+        await manager(fake.run).restore();
+      } else {
+        await mgr.disable();
+      }
+      expect([wifi.web, wifi.secure, wifi.socks].any((s) => s.enabled), isFalse);
+      expect(File(paths.proxyBackupPath).existsSync(), isFalse);
+    });
+  }
+
+  test('a successful command with no effect is verified and retried', () async {
+    final wifi = _ServiceState();
+    final fake = _FakeMacNetworkSetup({'Wi-Fi': wifi});
+    var tries = 0;
+    final mgr = manager((exe, args) async {
+      if (args.first == '-setwebproxystate' && args.last == 'off' && ++tries == 1) {
+        return ProcessResult(0, 0, '', '');
+      }
+      return fake.run(exe, args);
+    });
+    await mgr.enable(2080);
+    await mgr.disable();
+    expect(wifi.web.enabled, isFalse);
+    expect(tries, 2);
+  });
+
+  test('failed service retains backup, other services still recover', () async {
+    final wifi = _ServiceState();
+    final usb = _ServiceState();
+    final fake = _FakeMacNetworkSetup({'USB': usb, 'Wi-Fi': wifi});
+    final mgr = manager(fake.run);
+    await mgr.enable(2080);
+    fake.failingServices.add('USB');
+    await expectLater(mgr.disable(), throwsA(isA<SystemProxyFailure>()));
+    expect(wifi.web.enabled, isFalse);
+    expect(usb.secure.enabled, isTrue);
+    expect(File(paths.proxyBackupPath).existsSync(), isTrue);
+    fake.failingServices.clear();
+    await manager(fake.run).restore();
+    expect(usb.secure.enabled, isFalse);
+    expect(File(paths.proxyBackupPath).existsSync(), isFalse);
+  });
+
   test('saves and restores pre-existing local proxy settings on disable', () async {
     final wifi = _ServiceState(
       web: _Slot(enabled: true, server: '127.0.0.1', port: 8888),

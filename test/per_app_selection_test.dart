@@ -55,13 +55,16 @@ void main() {
     );
     final route = config['route'] as Map;
     final rule = (route['rules'] as List).cast<Map>().singleWhere(
-      (r) => r.containsKey('process_path_regex'),
+      (r) => r['mode'] == 'or',
     );
     expect(rule['invert'], isTrue);
     expect(rule['outbound'], 'direct');
     expect(route['final'], 'proxy');
+    final bundleRule = (rule['rules'] as List).cast<Map>().singleWhere(
+      (r) => r.containsKey('process_path_regex'),
+    );
     final matches = RegExp(
-      (rule['process_path_regex'] as List).single as String,
+      (bundleRule['process_path_regex'] as List).single as String,
     );
     for (final path in [
       '$bundle/Contents/MacOS/Antigravity',

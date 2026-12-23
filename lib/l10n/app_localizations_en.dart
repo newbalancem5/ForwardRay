@@ -391,6 +391,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageSystem => 'System';
 
   @override
+  String get minimizeToDock => 'Minimize to Dock on close';
+
+  @override
+  String get minimizeToDockDesc =>
+      'Reopen the window from the Dock. The connection stays active.';
+
+  @override
+  String get antigravityFallback =>
+      'If macOS cannot identify the app, requests to three Antigravity API hosts may use the VPN even from other apps.';
+
+  @override
+  String get perAppStartHint =>
+      'After connecting, quit and reopen the selected apps. Click an app in the list to inspect its route. If some requests still go directly, use TUN mode.';
+
+  @override
   String get minimizeToTray => 'Minimize to tray on close';
 
   @override

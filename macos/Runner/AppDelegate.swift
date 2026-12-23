@@ -204,8 +204,8 @@ class AppDelegate: FlutterAppDelegate {
       sender.reply(toApplicationShouldTerminate: true)
     }
 
-    // Give Dart up to 3 seconds to restore the system proxy and stop sing-box.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+    // Restoring several network services can take more than three seconds.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15.0) {
       finish()
     }
     channel.invokeMethod("willTerminate", arguments: nil) { _ in

@@ -124,6 +124,40 @@ void main() {
     );
   });
 
+  test('Antigravity fallback only includes unknown HTTPS processes on exact hosts', () {
+    const settings = AppSettings(
+      perAppMode: PerAppMode.include,
+      perAppApps: ['/Applications/Antigravity.app', '/Applications/Herdr.app'],
+    );
+    final filter = (route(settings)['rules'] as List)[1] as Map;
+    expect(filter['outbound'], 'direct');
+    expect(filter['mode'], 'or');
+    expect(filter['invert'], isTrue);
+    final choices = filter['rules'] as List;
+    expect(choices.first['process_path_regex'], hasLength(2));
+    expect(choices.last['mode'], 'and');
+    final conditions = choices.last['rules'] as List;
+    expect(conditions.first, {'process_path_regex': ['.+'], 'invert': true});
+    expect(conditions.last, {
+      'network': 'tcp',
+      'port': [443],
+      'domain': [
+        'daily-cloudcode-pa.googleapis.com',
+        'aicode.googleapis.com',
+        'jetski-webchannel.googleapis.com',
+      ],
+    });
+    for (final other in [
+      settings.copyWith(perAppMode: PerAppMode.exclude),
+      settings.copyWith(perAppMode: PerAppMode.off),
+      settings.copyWith(routingMode: RoutingMode.direct),
+      settings.copyWith(connectionMode: ConnectionMode.tun),
+      settings.copyWith(perAppApps: ['/Applications/OtherAntigravity.app']),
+    ]) {
+      expect(route(other).toString(), isNot(contains('aicode.googleapis.com')));
+    }
+  });
+
   test('per-app mixed names and paths OR-ed in one logical rule', () {
     final r = route(const AppSettings(
       bypassLan: false,

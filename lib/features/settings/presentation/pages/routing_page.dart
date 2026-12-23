@@ -540,10 +540,17 @@ class RoutingPage extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 10),
+                    if (settings.useAntigravityFallback)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(l.antigravityFallback, style: const TextStyle(fontSize: 12.5)),
+                      ),
                     Text(
                       settings.connectionMode == ConnectionMode.tun
                           ? l.perAppTunNote
-                          : l.perAppNote,
+                          : settings.perAppMode == PerAppMode.include && !isDirect
+                              ? l.perAppStartHint
+                              : l.perAppNote,
                       style: TextStyle(
                         fontSize: 12.5,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,

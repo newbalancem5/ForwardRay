@@ -38,6 +38,12 @@ jobs:
           chmod +x "$RES/sing-box"
           cp "sing-box-$VER-darwin-$A/LICENSE" "$RES/sing-box-LICENSE" 2>/dev/null || true
 
+      - name: Sign and verify the complete macOS bundle
+        run: |
+          APP="build/macos/Build/Products/Release/ForwardRay.app"
+          codesign --force --sign - --entitlements macos/Runner/Release.entitlements "$APP"
+          codesign --verify --deep --strict --verbose "$APP"
+
       - name: Create DMG (drag-to-Applications)
         run: |
           APP="build/macos/Build/Products/Release/ForwardRay.app"
@@ -51,11 +57,6 @@ jobs:
         with:
           name: ForwardRay-macos-dmg
           path: ForwardRay-macos.dmg
-
-      - name: Attach to release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ForwardRay-macos.dmg
 
   build-windows:
     runs-on: windows-latest
@@ -104,9 +105,27 @@ jobs:
             ForwardRay-windows-setup.exe
             ForwardRay-windows-portable.zip
 
-      - name: Attach to release
-        uses: softprops/action-gh-release@v2
+  publish:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
+          path: dist
+          merge-multiple: true
+      - name: Select release notes for this tag
+        id: notes
+        run: |
+          notes="releases/$GITHUB_REF_NAME.md"
+          if [[ -f "$notes" ]]; then
+            echo "path=$notes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: ${{ steps.notes.outputs.path }}
+          fail_on_unmatched_files: true
           files: |
-            ForwardRay-windows-setup.exe
-            ForwardRay-windows-portable.zip
+            dist/ForwardRay-macos.dmg
+            dist/ForwardRay-windows-setup.exe
+            dist/ForwardRay-windows-portable.zip

@@ -342,6 +342,7 @@ void main() {
     await File(paths.killSwitchStatePath).writeAsString('{"armed":true}');
 
     final restoredCmds = <String>[];
+    final slots = <String, String>{};
     final proxyMgr = SystemProxyManager(
       paths,
       isMacOSOverride: true,
@@ -349,13 +350,19 @@ void main() {
       spawnWatchdog: false,
       runProcess: (exe, args) async {
         restoredCmds.add(args.join(' '));
+        if (args.first.endsWith('proxystate')) {
+          final kind = args.first.substring(4, args.first.length - 5);
+          slots['-get$kind'] = args.last == 'on'
+              ? 'Enabled: Yes\nServer: 10.1.1.1\nPort: 3128\n'
+              : 'Enabled: No\nServer: 127.0.0.1\nPort: 2080\n';
+        }
         if (args.first == '-getwebproxy' ||
             args.first == '-getsecurewebproxy' ||
             args.first == '-getsocksfirewallproxy') {
           return ProcessResult(
             0,
             0,
-            'Enabled: Yes\nServer: 127.0.0.1\nPort: 2080\n',
+            slots[args.first] ?? 'Enabled: Yes\nServer: 127.0.0.1\nPort: 2080\n',
             '',
           );
         }

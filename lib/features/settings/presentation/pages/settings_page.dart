@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -103,8 +104,10 @@ class SettingsPage extends StatelessWidget {
             child: FieldLabel(l.settingsGeneral),
           ),
           SwitchListTile(
-            title: Text(l.minimizeToTray),
-            subtitle: Text(l.minimizeToTrayDesc),
+            title: Text(defaultTargetPlatform == TargetPlatform.macOS
+                ? l.minimizeToDock : l.minimizeToTray),
+            subtitle: Text(defaultTargetPlatform == TargetPlatform.macOS
+                ? l.minimizeToDockDesc : l.minimizeToTrayDesc),
             value: settings.minimizeToTray,
             onChanged: (v) => cubit.save(settings.copyWith(minimizeToTray: v)),
           ),

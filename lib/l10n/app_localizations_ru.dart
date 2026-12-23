@@ -392,6 +392,21 @@ class AppLocalizationsRu extends AppLocalizations {
   String get languageSystem => 'Системный';
 
   @override
+  String get minimizeToDock => 'Сворачивать в Dock при закрытии';
+
+  @override
+  String get minimizeToDockDesc =>
+      'Окно можно открыть снова из Dock. Подключение сохранится.';
+
+  @override
+  String get antigravityFallback =>
+      'Если macOS не определит приложение, запросы к трём адресам API Antigravity смогут пройти через VPN даже из других приложений.';
+
+  @override
+  String get perAppStartHint =>
+      'После подключения полностью закройте и заново откройте выбранные приложения. Нажмите на приложение в списке, чтобы проверить маршрут. Если часть запросов идёт напрямую, используйте режим TUN.';
+
+  @override
   String get minimizeToTray => 'Сворачивать в трей при закрытии';
 
   @override

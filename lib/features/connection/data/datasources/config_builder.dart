@@ -297,24 +297,40 @@ class ConfigBuilder {
     final invert = settings.perAppMode == PerAppMode.include;
     final sink = {'outbound': AppConstants.directTag};
 
-    if (pathRegexes.isEmpty) {
-      return {'process_name': names, if (invert) 'invert': true, ...sink};
-    }
-    if (names.isEmpty) {
-      return {
-        'process_path_regex': pathRegexes,
-        if (invert) 'invert': true,
-        ...sink,
-      };
-    }
-    // Mixed: OR the two matchers so a single invert covers both.
+    // Keep the exception inside the selection filter so that custom rules,
+    // LAN bypass and ad blocking still run. Never match a known foreign app.
+    final selected = <Map<String, dynamic>>[
+      if (names.isNotEmpty) {'process_name': names},
+      if (pathRegexes.isNotEmpty) {'process_path_regex': pathRegexes},
+      if (settings.useAntigravityFallback)
+        {
+          'type': 'logical',
+          'mode': 'and',
+          'rules': [
+            {
+              'process_path_regex': ['.+'],
+              'invert': true,
+            },
+            {
+              'network': 'tcp',
+              'port': [443],
+              'domain': [
+                'daily-cloudcode-pa.googleapis.com',
+                'aicode.googleapis.com',
+                'jetski-webchannel.googleapis.com',
+              ],
+            },
+          ],
+        },
+    ];
     return {
-      'type': 'logical',
-      'mode': 'or',
-      'rules': [
-        {'process_name': names},
-        {'process_path_regex': pathRegexes},
-      ],
+      if (selected.length == 1)
+        ...selected.single
+      else ...{
+        'type': 'logical',
+        'mode': 'or',
+        'rules': selected,
+      },
       if (invert) 'invert': true,
       ...sink,
     };

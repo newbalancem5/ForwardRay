@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:forwardray/app/app_shell.dart';
@@ -201,6 +202,37 @@ void main() {
     expect(f.core.starts, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     await f.dispose();
+  });
+
+  testWidgets('macOS never creates or updates a menu bar item', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const tray = MethodChannel('tray_manager');
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(tray, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    final f = _Fixture();
+    try {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1000, 668);
+      await f.connection.checkCore();
+      await tester.pumpWidget(f.app(content: const AppShell()));
+      await tester.pumpAndSettle();
+      await f.connection.connect();
+      await tester.pump(const Duration(seconds: 3));
+      await f.connection.disconnect();
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(tray, null);
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetPhysicalSize();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await f.dispose();
+    }
   });
 
   testWidgets(

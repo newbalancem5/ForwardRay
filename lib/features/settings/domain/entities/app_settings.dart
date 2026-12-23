@@ -87,6 +87,14 @@ class AppSettings extends Equatable {
   /// for [perAppMode], e.g. `chrome.exe` on Windows.
   final List<String> perAppApps;
 
+  /// System proxy requests can arrive without process metadata on macOS.
+  bool get useAntigravityFallback =>
+      connectionMode == ConnectionMode.systemProxy &&
+      routingMode != RoutingMode.direct &&
+      perAppMode == PerAppMode.include &&
+      perAppApps.any((entry) =>
+          entry.trim().toLowerCase().endsWith('/antigravity.app'));
+
   /// Active routing profile ID (built-in or user-saved), or null if custom.
   final String? activeRoutingProfileId;
 

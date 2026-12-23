@@ -25,7 +25,7 @@ Built with Flutter. Powered by [sing-box](https://github.com/SagerNet/sing-box).
 - **Resilient connection lifecycle.** Explicit `connecting` / `disconnecting` / `reconnecting` states, real tunnel internet reachability checks, automatic reconnect with backoff (`1/2/5/10/30s`) and cancellation, backup server failover, macOS sleep/wake & Wi-Fi recovery, **Kill Switch**, and safe restoration of pre-existing OS proxy settings.
 - **Servers & subscriptions.** Import `vless://`, `vmess://`, `trojan://`, `ss://` links from clipboard, files, QR-code images, or base64 subscriptions with duplicate detection, search, favorites, sorting, bounded parallel real-protocol latency tests, auto-select fastest server, scheduled subscription updates, and quota/expiry display.
 - **Diagnostics & security.** Built-in IPv4 / IPv6 / DNS / exit-country checker, OS Keychain / Windows DPAPI secret storage, random Clash API secret, log sanitization & rotation, owner-only `config.json` permissions, single-instance guard, global hotkey (`⌘⇧V`), system notifications, and secret-free settings backup.
-- **Polished desktop UX.** Clean Material 3 UI, live speed chart, compact mini-window mode, system tray with live stats, light & dark themes, **English & Russian**.
+- **Polished desktop UX.** Clean Material 3 UI, live speed chart, compact mini-window mode, Dock integration on macOS and live tray stats on Windows, light & dark themes, **English & Russian**.
 
 ## 🧩 How it works
 
@@ -53,7 +53,13 @@ Grab the latest build from the [**Releases**](../../releases) page:
 
 Then: open the app → it fetches the core automatically → add a server (link, file, QR image, or subscription) → press connect.
 
-> **macOS note:** the app is unsigned (open-source build). On first run, right-click → *Open* to bypass Gatekeeper. TUN mode requests administrator permission once per session.
+> **macOS note:** the release uses an ad hoc signature and has no Apple notarization. TUN mode requests administrator permission once per session.
+
+### Antigravity on macOS
+
+In **Routes**, choose **System Proxy** and **Only selected apps**, then add Antigravity. Connect before opening Antigravity. If it is already open, quit and relaunch it.
+
+When macOS cannot identify the originating process, ForwardRay includes TCP port 443 traffic for three exact API hosts in the selected traffic: `daily-cloudcode-pa.googleapis.com`, `aicode.googleapis.com` and `jetski-webchannel.googleapis.com`. This can also include requests from other unidentified apps to those hosts. The fallback is inactive in TUN mode and when Antigravity is excluded.
 
 ### Build from source
 
@@ -90,8 +96,8 @@ GitHub Actions ([`.github/workflows`](.github/workflows)):
 - **`release.yml`** — push a tag `v*` to build macOS & Windows bundles and attach them to a GitHub Release:
 
 ```bash
-git tag v1.0.5
-git push origin v1.0.5
+git tag -a v1.0.6 -m "Release v1.0.6"
+git push origin v1.0.6
 ```
 
 ## 📦 The sing-box core

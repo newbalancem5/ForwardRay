@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -32,6 +33,9 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin, TrayListener, WindowListener {
   int _index = 0;
+  // macOS keeps the app accessible in the Dock. Do not register a status
+  // item or send timer-driven title changes to the menu bar.
+  final _useTray = defaultTargetPlatform != TargetPlatform.macOS;
 
   /// Ticks once a second while connected to refresh the tray uptime + speed.
   Timer? _trayTicker;
@@ -47,7 +51,7 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
-    trayManager.addListener(this);
+    if (_useTray) trayManager.addListener(this);
     windowManager.addListener(this);
     if (getIt.isRegistered<SingleInstanceGuard>()) {
       _focusSub = getIt<SingleInstanceGuard>().onFocusRequested.listen(
@@ -61,7 +65,7 @@ class _AppShellState extends State<AppShell>
     _stopTrayTicker();
     _focusSub?.cancel();
     _slide.dispose();
-    trayManager.removeListener(this);
+    if (_useTray) trayManager.removeListener(this);
     windowManager.removeListener(this);
     super.dispose();
   }
@@ -88,6 +92,7 @@ class _AppShellState extends State<AppShell>
   }
 
   void _onStatusChanged(ConnectionStatus status) {
+    if (!_useTray) return;
     _stopTrayTicker();
     final revision = ++_revision;
     _trayUpdate = _trayUpdate
@@ -170,7 +175,7 @@ class _AppShellState extends State<AppShell>
     await trayManager.setToolTip(tip);
     if (!mounted || revision != _revision) return;
 
-    // macOS/Linux show live text next to the menu-bar icon; Windows has no such
+    // Linux shows live text next to the menu-bar icon; Windows has no such
     // slot, so the tooltip (on hover) is the only place stats appear there.
     if (!Platform.isWindows) {
       try {
@@ -228,6 +233,9 @@ class _AppShellState extends State<AppShell>
     if (!_windowVisible && mounted) {
       setState(() => _windowVisible = true);
     }
+    if (!_useTray && await windowManager.isMinimized()) {
+      await windowManager.restore();
+    }
     await windowManager.show();
     await windowManager.focus();
   }
@@ -240,7 +248,7 @@ class _AppShellState extends State<AppShell>
     if (getIt.isRegistered<SingleInstanceGuard>()) {
       await getIt<SingleInstanceGuard>().release();
     }
-    await trayManager.destroy();
+    if (_useTray) await trayManager.destroy();
     await windowManager.setPreventClose(false);
     await windowManager.destroy();
   }
@@ -266,7 +274,14 @@ class _AppShellState extends State<AppShell>
     final minimize = context.read<SettingsCubit>().settings.minimizeToTray;
     if (minimize) {
       if (_windowVisible && mounted) setState(() => _windowVisible = false);
-      await windowManager.hide();
+      if (_useTray) {
+        await windowManager.hide();
+      } else {
+        if (await windowManager.isFullScreen()) {
+          await windowManager.setFullScreen(false);
+        }
+        await windowManager.minimize();
+      }
     } else {
       await _quit();
     }

@@ -321,7 +321,10 @@ void main() {
     final dGate = Completer<void>();
     h.repo.onDisconnect = () => dGate.future;
     final d1 = h.cubit.disconnect();
-    final d2 = h.cubit.disconnect();
+    var quitFinished = false;
+    final d2 = h.cubit.disconnect().whenComplete(() => quitFinished = true);
+    await Future<void>.delayed(Duration.zero);
+    expect(quitFinished, isFalse);
     final d3 = h.cubit.toggle();
     dGate.complete();
     await Future.wait([d1, d2, d3]);

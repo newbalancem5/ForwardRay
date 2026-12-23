@@ -35,6 +35,12 @@ class ProxyEndpointState {
       (server == '127.0.0.1' || server == 'localhost') &&
       port == targetPort;
 
+  // A stale snapshot may itself point to the core that is about to stop.
+  // Never re-enable that endpoint, including during watchdog recovery.
+  ProxyEndpointState forRestore(int targetPort) => matchesForwardRay(targetPort)
+      ? ProxyEndpointState(enabled: false, server: server, port: port)
+      : this;
+
   Map<String, dynamic> toJson() => {
         'enabled': enabled,
         'server': server,
@@ -202,6 +208,9 @@ class SystemProxyManager {
 
   Future<void> enable(int port) async {
     if (_isMacOS) {
+      // The kill switch deliberately leaves the proxy set between attempts.
+      // Capture the original OS configuration only once, even across retries.
+      if (_snapshot != null && _snapshot!.port != port) await disable();
       await _macEnable(port);
     } else if (_isWindows) {
       await _windowsEnable(port);
@@ -215,53 +224,42 @@ class SystemProxyManager {
   Future<void> reapplyIfEnabled() async {
     if (!_enabled || _snapshot == null) return;
     if (_isMacOS) {
-      await _macEnable(_snapshot!.port, preserveExistingSnapshot: true);
+      await _macEnable(_snapshot!.port);
     }
   }
 
   Future<void> disable() async {
-    _killWatchdog();
     final snapshot = _snapshot ?? await _loadSnapshot();
-    try {
-      if (snapshot != null) {
-        if (_isMacOS) {
-          await _macRestoreSnapshot(snapshot);
-        } else if (_isWindows) {
-          _windowsRestoreSnapshot(snapshot);
-        }
-      }
-    } finally {
-      _snapshot = null;
-      _enabled = false;
-      await _deleteSnapshot();
-    }
-  }
-
-  /// Reverts a system proxy left behind by a previous crashed run of
-  /// ForwardRay. Only acts when a `proxy_backup.json` snapshot exists, and
-  /// only reverts proxy slots that still point to ForwardRay's own port — so
-  /// another app's local or corporate proxy is never touched.
-  Future<void> restore() async {
-    final snapshot = await _loadSnapshot();
-    if (snapshot == null) return;
-    l.w('system_proxy: found leftover proxy backup (port ${snapshot.port}), restoring');
-    try {
+    // Keep the watchdog and backup alive through the last networksetup call.
+    if (snapshot != null) {
       if (_isMacOS) {
         await _macRestoreSnapshot(snapshot);
       } else if (_isWindows) {
         _windowsRestoreSnapshot(snapshot);
       }
-    } finally {
-      _snapshot = null;
-      _enabled = false;
-      await _deleteSnapshot();
+    }
+    _killWatchdog();
+    _snapshot = null;
+    _enabled = false;
+    await _deleteSnapshot();
+  }
+
+  /// Startup recovery only touches slots recorded before we changed them.
+  Future<void> restore() async {
+    final snapshot = await _loadSnapshot();
+    if (snapshot == null) return;
+    _snapshot = snapshot;
+    try {
+      await disable();
+    } on SystemProxyFailure catch (error) {
+      // A temporarily unavailable service must not prevent application startup.
+      l.w('system_proxy: keeping backup for retry: $error');
     }
   }
 
   /// Synchronous best-effort revert for process-termination signal handlers.
   void disableSync() {
-    if (!_enabled) return;
-    _killWatchdog();
+    if (!_enabled && _snapshot == null) return;
     final snapshot = _snapshot ?? _loadSnapshotSync();
     try {
       if (snapshot != null) {
@@ -271,7 +269,11 @@ class SystemProxyManager {
           _windowsRestoreSnapshot(snapshot);
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // Leave the watchdog and persistent snapshot available for recovery.
+      return;
+    }
+    _killWatchdog();
     _snapshot = null;
     _enabled = false;
     _deleteSnapshotSync();
@@ -279,10 +281,7 @@ class SystemProxyManager {
 
   // --- macOS: networksetup ---
 
-  Future<void> _macEnable(
-    int port, {
-    bool preserveExistingSnapshot = false,
-  }) async {
+  Future<void> _macEnable(int port) async {
     final services = await _macServices();
     if (services.isEmpty) {
       throw const SystemProxyFailure(
@@ -290,68 +289,44 @@ class SystemProxyManager {
       );
     }
 
-    final existingBackups = preserveExistingSnapshot
-        ? Map<String, MacServiceProxyBackup>.from(_snapshot?.macServices ?? {})
-        : <String, MacServiceProxyBackup>{};
-
-    final backups = <String, MacServiceProxyBackup>{...existingBackups};
-    final applied = <String>[];
-    final errors = <String>[];
-
+    final backups = <String, MacServiceProxyBackup>{...?_snapshot?.macServices};
+    final targets = <String>[];
     for (final service in services) {
-      // Capture original settings only if we haven't already snapshotted this
-      // service in the current active session.
-      var backup = backups[service];
-      if (backup == null) {
-        backup = await _macReadServiceBackup(service);
-        if (backup == null) {
-          l.w('system_proxy: skipping unconfigurable service "$service"');
-          continue;
-        }
-        backups[service] = backup;
+      final original = backups[service] ?? await _macReadServiceBackup(service);
+      if (original == null) {
+        l.w('system_proxy: skipping unconfigurable service "$service"');
+        continue;
       }
-
-      // Persist backup before mutating the OS so even a crash mid-enable can
-      // restore cleanly.
-      final tentative = SystemProxySnapshot(
-        port: port,
-        macServices: backups,
-      );
-      await _saveSnapshot(tentative);
-
-      final err = await _macApplyService(service, port);
-      if (err == null) {
-        applied.add(service);
-      } else {
-        errors.add('$service: $err');
-        l.w('system_proxy: failed to configure "$service": $err');
-        // Roll back this service to its captured state.
-        await _macRestoreService(service, backup, port);
-        if (!existingBackups.containsKey(service)) {
-          backups.remove(service);
-        }
-      }
+      backups[service] = original;
+      targets.add(service);
+    }
+    if (targets.isEmpty) {
+      throw const SystemProxyFailure('No configurable macOS network services');
     }
 
-    if (applied.isEmpty) {
-      await _deleteSnapshot();
-      throw SystemProxyFailure(
-        'networksetup failed for all services'
-        '${errors.isEmpty ? '' : ': ${errors.first}'}',
-      );
-    }
+    // Protect the whole transaction, including an exit midway through enable.
+    final snapshot = SystemProxySnapshot(port: port, macServices: backups);
+    await _saveSnapshot(snapshot);
+    _snapshot = snapshot;
+    if (_spawnWatchdog) await _spawnWatchdogMac(snapshot);
 
-    final finalSnapshot = SystemProxySnapshot(
-      port: port,
-      macServices: {
-        for (final s in applied)
-          if (backups.containsKey(s)) s: backups[s]!,
-      },
-    );
-    _snapshot = finalSnapshot;
-    await _saveSnapshot(finalSnapshot);
-    if (_spawnWatchdog) {
-      await _spawnWatchdogMac(finalSnapshot);
+    var applied = false;
+    try {
+      for (final service in targets) {
+        final err = await _macApplyService(service, port);
+        if (err == null) {
+          applied = true;
+        } else {
+          l.w('system_proxy: failed to configure "$service": $err');
+          await _macRestoreService(service, backups[service]!, port);
+        }
+      }
+      if (!applied) {
+        throw const SystemProxyFailure('networksetup failed for all services');
+      }
+    } catch (_) {
+      if (!_enabled) await disable();
+      rethrow;
     }
   }
 
@@ -396,13 +371,17 @@ class SystemProxyManager {
           '${_errorText(res)}');
       return null;
     }
-    return parseMacProxyOutput(res.stdout as String);
+    final output = res.stdout as String;
+    if (!output.contains('Enabled:')) return null;
+    return parseMacProxyOutput(output);
   }
 
   ProxyEndpointState? _macGetProxySync(String service, String cmd) {
     final res = _runProcessSync('networksetup', [cmd, service]);
     if (res.exitCode != 0) return null;
-    return parseMacProxyOutput(res.stdout as String);
+    final output = res.stdout as String;
+    if (!output.contains('Enabled:')) return null;
+    return parseMacProxyOutput(output);
   }
 
   Future<List<String>> _macGetBypassDomains(String service) async {
@@ -462,8 +441,17 @@ class SystemProxyManager {
   }
 
   Future<void> _macRestoreSnapshot(SystemProxySnapshot snapshot) async {
+    // A failed service must not block cleanup of Wi-Fi or other services.
+    final failed = <String>[];
     for (final entry in snapshot.macServices.entries) {
-      await _macRestoreService(entry.key, entry.value, snapshot.port);
+      try {
+        await _macRestoreService(entry.key, entry.value, snapshot.port);
+      } on SystemProxyFailure {
+        failed.add(entry.key);
+      }
+    }
+    if (failed.isNotEmpty) {
+      throw SystemProxyFailure('Failed to restore proxy: ${failed.join(", ")}');
     }
   }
 
@@ -473,39 +461,38 @@ class SystemProxyManager {
     int targetPort,
   ) async {
     var touched = false;
-
-    if (await _macRestoreSlot(
-      service: service,
-      getCmd: '-getwebproxy',
-      setCmd: '-setwebproxy',
-      stateCmd: '-setwebproxystate',
-      backup: backup.web,
-      targetPort: targetPort,
-    )) {
-      touched = true;
+    var failed = false;
+    Future<void> restoreSlot(String kind, ProxyEndpointState original) async {
+      final backup = original.forRestore(targetPort);
+      final getCmd = '-get$kind';
+      final stateCmd = '-set${kind}state';
+      // Retry transient failures, checking ownership again before writing.
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final current = await _macGetProxy(service, getCmd);
+        if (current == null) continue;
+        if (!current.matchesForwardRay(targetPort)) return;
+        touched = true;
+        if (backup.server.isNotEmpty && backup.port > 0 &&
+            (backup.server != current.server || backup.port != current.port)) {
+          final result = await _runNetworksetup(
+            ['-set$kind', service, backup.server, '${backup.port}'],
+          );
+          if (result.exitCode != 0) continue;
+        }
+        final state = await _runNetworksetup(
+          [stateCmd, service, backup.enabled ? 'on' : 'off'],
+        );
+        if (state.exitCode != 0) continue;
+        final check = await _macGetProxy(service, getCmd);
+        if (check != null && !check.matchesForwardRay(targetPort)) return;
+      }
+      failed = true;
     }
 
-    if (await _macRestoreSlot(
-      service: service,
-      getCmd: '-getsecurewebproxy',
-      setCmd: '-setsecurewebproxy',
-      stateCmd: '-setsecurewebproxystate',
-      backup: backup.secureWeb,
-      targetPort: targetPort,
-    )) {
-      touched = true;
-    }
-
-    if (await _macRestoreSlot(
-      service: service,
-      getCmd: '-getsocksfirewallproxy',
-      setCmd: '-setsocksfirewallproxy',
-      stateCmd: '-setsocksfirewallproxystate',
-      backup: backup.socks,
-      targetPort: targetPort,
-    )) {
-      touched = true;
-    }
+    await restoreSlot('webproxy', backup.web);
+    await restoreSlot('securewebproxy', backup.secureWeb);
+    await restoreSlot('socksfirewallproxy', backup.socks);
+    if (failed) l.w('system_proxy: could not verify proxy cleanup for "$service"');
 
     if (touched) {
       final bypassArgs = backup.bypassDomains.isEmpty
@@ -517,35 +504,7 @@ class SystemProxyManager {
             '${_errorText(res)}');
       }
     }
-  }
-
-  Future<bool> _macRestoreSlot({
-    required String service,
-    required String getCmd,
-    required String setCmd,
-    required String stateCmd,
-    required ProxyEndpointState backup,
-    required int targetPort,
-  }) async {
-    final current = await _macGetProxy(service, getCmd);
-    if (current == null || !current.matchesForwardRay(targetPort)) {
-      return false;
-    }
-    if (backup.server.isNotEmpty && backup.port > 0) {
-      final setRes = await _runNetworksetup(
-        [setCmd, service, backup.server, '${backup.port}'],
-      );
-      if (setRes.exitCode != 0) {
-        l.w('system_proxy: $setCmd "$service" failed: ${_errorText(setRes)}');
-      }
-    }
-    final stateRes = await _runNetworksetup(
-      [stateCmd, service, backup.enabled ? 'on' : 'off'],
-    );
-    if (stateRes.exitCode != 0) {
-      l.w('system_proxy: $stateCmd "$service" failed: ${_errorText(stateRes)}');
-    }
-    return true;
+    if (failed) throw SystemProxyFailure('Proxy cleanup failed: $service');
   }
 
   void _macRestoreSnapshotSync(SystemProxySnapshot snapshot) {
@@ -595,15 +554,21 @@ class SystemProxyManager {
     required int targetPort,
   }) {
     final current = _macGetProxySync(service, getCmd);
-    if (current == null || !current.matchesForwardRay(targetPort)) {
-      return false;
+    if (current == null) throw SystemProxyFailure('Cannot read $service');
+    if (!current.matchesForwardRay(targetPort)) return false;
+    final original = backup.forRestore(targetPort);
+    if (original.server.isNotEmpty && original.port > 0 &&
+        (current.server != original.server || current.port != original.port)) {
+      final set = _runProcessSync('networksetup',
+          [setCmd, service, original.server, '${original.port}']);
+      if (set.exitCode != 0) throw SystemProxyFailure('Cannot reset $service');
     }
-    if (backup.server.isNotEmpty && backup.port > 0) {
-      _runProcessSync(
-          'networksetup', [setCmd, service, backup.server, '${backup.port}']);
+    final result = _runProcessSync(
+        'networksetup', [stateCmd, service, original.enabled ? 'on' : 'off']);
+    final check = _macGetProxySync(service, getCmd);
+    if (result.exitCode != 0 || check == null || check.matchesForwardRay(targetPort)) {
+      throw SystemProxyFailure('Cannot reset $service');
     }
-    _runProcessSync(
-        'networksetup', [stateCmd, service, backup.enabled ? 'on' : 'off']);
     return true;
   }
 
@@ -652,7 +617,7 @@ class SystemProxyManager {
       buf.writeln(
           '[ "\$touched" = "1" ] && networksetup -setproxybypassdomains $q $bypassQuoted');
     }
-    buf.writeln('rm -f ${_shQuote(_paths.proxyBackupPath)}');
+    // Leave the snapshot for verified startup recovery after an abrupt exit.
 
     _watchdog = await Process.start(
       '/bin/sh',
@@ -670,17 +635,18 @@ class SystemProxyManager {
     ProxyEndpointState backup,
     int targetPort,
   ) {
+    final original = backup.forRestore(targetPort);
     final restoreCmds = <String>[
-      if (backup.server.isNotEmpty && backup.port > 0)
-        'networksetup $setCmd $quotedService ${_shQuote(backup.server)} ${backup.port}',
-      'networksetup $stateCmd $quotedService ${backup.enabled ? 'on' : 'off'}',
+      if (original.server.isNotEmpty && original.port > 0 && !backup.matchesForwardRay(targetPort))
+        'networksetup $setCmd $quotedService ${_shQuote(original.server)} ${original.port}',
+      'networksetup $stateCmd $quotedService ${original.enabled ? 'on' : 'off'}',
       'touched=1',
     ].join('; ');
     buf.writeln(
       'out=\$(networksetup $getCmd $quotedService 2>/dev/null); '
-      'echo "\$out" | grep -q "Enabled: Yes" && '
-      'echo "\$out" | grep -q "Server: 127.0.0.1" && '
-      'echo "\$out" | grep -q "Port: $targetPort" && '
+      'echo "\$out" | grep -Fxq "Enabled: Yes" && '
+      'echo "\$out" | grep -Fxq "Server: 127.0.0.1" && '
+      'echo "\$out" | grep -Fxq "Port: $targetPort" && '
       '{ $restoreCmds; }',
     );
   }
