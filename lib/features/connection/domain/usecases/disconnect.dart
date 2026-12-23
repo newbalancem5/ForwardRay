@@ -4,5 +4,6 @@ class Disconnect {
   const Disconnect(this._repo);
   final ConnectionRepository _repo;
 
-  Future<void> call() => _repo.disconnect();
+  Future<void> call({bool preserveKillSwitch = false}) =>
+      _repo.disconnect(preserveKillSwitch: preserveKillSwitch);
 }

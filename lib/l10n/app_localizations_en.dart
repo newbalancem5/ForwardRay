@@ -36,6 +36,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connecting => 'Connecting…';
 
   @override
+  String get disconnecting => 'Disconnecting…';
+
+  @override
+  String get reconnecting => 'Reconnecting…';
+
+  @override
+  String get compactWindow => 'Compact window';
+
+  @override
+  String get fullWindow => 'Full window';
+
+  @override
+  String get hideAddress => 'Hide IP';
+
+  @override
+  String get showAddress => 'Show IP';
+
+  @override
+  String get checkAddress => 'Check IP';
+
+  @override
+  String get checkAddressHint =>
+      'Check the external IP and country of ForwardRay via ipwho.is. Other apps may use different routes.';
+
+  @override
+  String get addressFailed => 'IP unavailable';
+
+  @override
+  String get checkingAddress => 'Checking IP…';
+
+  @override
+  String get lastMinute => 'Last 60 seconds';
+
+  @override
+  String get sessionTime => 'Session duration';
+
+  @override
+  String get previousTotals => 'Last session';
+
+  @override
+  String get startProxy => 'Starting proxy';
+
+  @override
+  String get stopProxy => 'Stopping proxy';
+
+  @override
+  String get retryConnection => 'Retry connection';
+
+  @override
+  String get directMode => 'Direct connection';
+
+  @override
   String get statusConnected => 'Connected';
 
   @override
@@ -49,6 +101,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tapToDisconnect => 'Tap to disconnect';
+
+  @override
+  String get tapToCancelReconnect => 'Tap to cancel reconnect';
+
+  @override
+  String get cancelReconnect => 'Cancel reconnect';
+
+  @override
+  String reconnectingIn(int attempt, int total, int seconds) {
+    return 'Reconnecting (attempt $attempt/$total) in ${seconds}s…';
+  }
+
+  @override
+  String reconnectingAttempt(int attempt, int total) {
+    return 'Reconnecting (attempt $attempt/$total)…';
+  }
+
+  @override
+  String get serverUnreachable =>
+      'Server is unreachable or cannot access the internet';
+
+  @override
+  String coreExitedUnexpectedly(int code) {
+    return 'sing-box exited unexpectedly (code $code)';
+  }
 
   @override
   String get selectedServer => 'Selected server';
@@ -327,6 +404,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autoConnect => 'Auto-connect on launch';
 
   @override
+  String get autoReconnect => 'Auto-reconnect';
+
+  @override
+  String get autoReconnectDesc =>
+      'Automatically reconnect if the core exits or the network changes';
+
+  @override
   String get settingsNetwork => 'Network';
 
   @override
@@ -388,4 +472,282 @@ class AppLocalizationsEn extends AppLocalizations {
   String confirmDeleteSub(String name) {
     return 'Delete subscription \"$name\"? Its servers will be removed too.';
   }
+
+  @override
+  String get connectionModeTitle => 'Connection mode';
+
+  @override
+  String get connectionModeDesc => 'How ForwardRay intercepts system traffic';
+
+  @override
+  String get connModeProxy => 'System proxy';
+
+  @override
+  String get connModeTun => 'TUN (all apps)';
+
+  @override
+  String get connModeTunNote =>
+      'TUN captures apps and helper processes that ignore the OS proxy (requests administrator permission once per session).';
+
+  @override
+  String get elevationCancelled =>
+      'Administrator permission is required for TUN mode';
+
+  @override
+  String get killSwitchTitle => 'Kill Switch';
+
+  @override
+  String get killSwitchDesc =>
+      'Keep non-VPN traffic blocked if sing-box crashes or the network drops while reconnecting';
+
+  @override
+  String get killSwitchActiveBanner =>
+      'Kill Switch is active — non-VPN traffic is blocked';
+
+  @override
+  String get disableKillSwitch => 'Disable';
+
+  @override
+  String get routingProfilesTitle => 'Routing profiles';
+
+  @override
+  String get routingProfilesDesc =>
+      'One-click presets for work, browser, games or all apps';
+
+  @override
+  String get profileAll => 'All apps';
+
+  @override
+  String get profileWork => 'Work';
+
+  @override
+  String get profileBrowser => 'Browser';
+
+  @override
+  String get profileGames => 'Games';
+
+  @override
+  String get saveProfile => 'Save current';
+
+  @override
+  String get profileNameHint => 'Profile name';
+
+  @override
+  String profileApplied(String name) {
+    return 'Profile \"$name\" applied';
+  }
+
+  @override
+  String get perAppTunNote =>
+      'In TUN mode, all sockets of selected apps — including child helpers such as language_server — are intercepted at the network level.';
+
+  @override
+  String get appDiagnostics => 'Process diagnostics';
+
+  @override
+  String appDiagnosticsTitle(String app) {
+    return 'Helper processes: $app';
+  }
+
+  @override
+  String get appDiagnosticsEmpty =>
+      'No running processes found for this app. Launch the app and refresh.';
+
+  @override
+  String get appDiagnosticsProxyWarning =>
+      'Running in System Proxy mode with no traffic seen by sing-box. Child helpers may be bypassing the proxy — switch to TUN mode.';
+
+  @override
+  String get routeEffectiveProxy => 'Proxy';
+
+  @override
+  String get routeEffectiveDirect => 'Direct';
+
+  @override
+  String get routeEffectiveMixed => 'Mixed';
+
+  @override
+  String get routeEffectiveUnknown => 'No traffic';
+
+  @override
+  String get ruleMatched => 'Rule matched';
+
+  @override
+  String get ruleNotMatched => 'Not matched';
+
+  @override
+  String get networkDiagnostics => 'Network check';
+
+  @override
+  String get networkDiagnosticsTitle => 'IPv4 / IPv6 / DNS / Exit Country';
+
+  @override
+  String get runCheck => 'Run check';
+
+  @override
+  String get checking => 'Checking…';
+
+  @override
+  String get ipv4Address => 'IPv4';
+
+  @override
+  String get ipv6Address => 'IPv6';
+
+  @override
+  String get ipv6NotDetected => 'Not reachable (no IPv6 leak)';
+
+  @override
+  String get exitCountry => 'Exit country';
+
+  @override
+  String get dnsResolver => 'DNS resolver';
+
+  @override
+  String get ispLabel => 'ISP';
+
+  @override
+  String get notAvailable => 'Unavailable';
+
+  @override
+  String get activeConnectionsTitle => 'Live app routes';
+
+  @override
+  String get noActiveConnections => 'No active connections yet';
+
+  @override
+  String get refresh => 'Refresh';
+
+  @override
+  String get searchServers => 'Search servers…';
+
+  @override
+  String get favoritesOnly => 'Favorites';
+
+  @override
+  String get sortManual => 'Default';
+
+  @override
+  String get sortLatency => 'Latency';
+
+  @override
+  String get sortName => 'Name';
+
+  @override
+  String get sortCountry => 'Country';
+
+  @override
+  String get selectBestServer => 'Best server';
+
+  @override
+  String bestServerSelected(String name, int ms) {
+    return 'Selected fastest server: $name ($ms ms)';
+  }
+
+  @override
+  String get noReachableServer => 'No reachable servers found';
+
+  @override
+  String get setAsBackup => 'Set as backup server';
+
+  @override
+  String get clearBackup => 'Remove backup role';
+
+  @override
+  String get backupServerBadge => 'Backup';
+
+  @override
+  String get importFromFile => 'Import from file…';
+
+  @override
+  String get importFromQr => 'Import from QR image…';
+
+  @override
+  String get qrDecodeFailed => 'Could not decode a QR code from this image';
+
+  @override
+  String serversAddedWithDupes(int added, int duplicates) {
+    return '$added added, $duplicates duplicate(s) skipped';
+  }
+
+  @override
+  String get addToFavorites => 'Add to favorites';
+
+  @override
+  String get removeFromFavorites => 'Remove from favorites';
+
+  @override
+  String trafficUsed(String used, String total) {
+    return 'Used $used of $total';
+  }
+
+  @override
+  String trafficRemaining(String remaining) {
+    return 'Remaining: $remaining';
+  }
+
+  @override
+  String expiresOn(String date) {
+    return 'Expires: $date';
+  }
+
+  @override
+  String subscriptionExpired(String date) {
+    return 'Expired ($date)';
+  }
+
+  @override
+  String get autoUpdateInterval => 'Auto-update';
+
+  @override
+  String get autoUpdateOff => 'Off';
+
+  @override
+  String everyHours(int hours) {
+    return 'Every ${hours}h';
+  }
+
+  @override
+  String get autoFailover => 'Backup server failover';
+
+  @override
+  String get autoFailoverDesc =>
+      'Switch to a backup server if auto-reconnect fails';
+
+  @override
+  String get notifyOnDisconnect => 'Disconnect notifications';
+
+  @override
+  String get notifyOnDisconnectDesc =>
+      'Show a system notification if the VPN drops unexpectedly';
+
+  @override
+  String get globalHotkey => 'Global connect hotkey (⌘⇧V)';
+
+  @override
+  String get globalHotkeyDesc => 'Toggle VPN from any application';
+
+  @override
+  String get settingsBackupTitle => 'Settings backup';
+
+  @override
+  String get settingsBackupDesc =>
+      'Export or import preferences, routing rules and profiles without any secrets';
+
+  @override
+  String get exportBackup => 'Copy backup JSON';
+
+  @override
+  String get importBackup => 'Import backup…';
+
+  @override
+  String get backupCopied => 'Secret-free backup copied to clipboard';
+
+  @override
+  String get backupImported => 'Settings backup imported';
+
+  @override
+  String get backupImportFailed => 'Invalid backup JSON';
+
+  @override
+  String get importBackupHint => 'Paste ForwardRay backup JSON here';
 }

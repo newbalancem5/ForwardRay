@@ -1,5 +1,4 @@
 import '../../../proxy/data/datasources/link_parser.dart';
-import '../../../proxy/domain/entities/proxy_node.dart';
 import '../../domain/entities/subscription.dart';
 import '../../domain/repositories/subscription_repository.dart';
 import '../datasources/subscription_local_datasource.dart';
@@ -25,9 +24,19 @@ class SubscriptionRepositoryImpl implements SubscriptionRepository {
   Future<void> saveSubscriptions(List<Subscription> subs) => _local.write(subs);
 
   @override
-  Future<List<ProxyNode>> fetch(Subscription sub) async {
-    final body = await _remote.download(sub.url);
-    final nodes = _parser.parseMany(body);
-    return nodes.map((n) => n.copyWith(subscriptionId: sub.id)).toList();
+  Future<SubscriptionFetchOutput> fetch(Subscription sub) async {
+    final res = await _remote.downloadWithMeta(sub.url);
+    final nodes = _parser
+        .parseMany(res.body)
+        .map((n) => n.copyWith(subscriptionId: sub.id))
+        .toList();
+    return SubscriptionFetchOutput(
+      nodes: nodes,
+      uploadBytes: res.uploadBytes,
+      downloadBytes: res.downloadBytes,
+      totalBytes: res.totalBytes,
+      expireAt: res.expireAt,
+      updateIntervalHours: res.updateIntervalHours,
+    );
   }
 }

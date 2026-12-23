@@ -4,16 +4,23 @@ import '../../../settings/domain/entities/app_settings.dart';
 import '../../../settings/domain/entities/routing_rule.dart';
 
 /// Builds a sing-box `config.json` (targeting the stable 1.11.x schema) from the
-/// selected node, settings and routing mode. System-proxy mode: a single
-/// `mixed` inbound on localhost that the OS proxy points at.
+/// selected node, settings and routing mode.
+///
+/// Supports both System-Proxy mode (local `mixed` inbound) and full TUN mode
+/// (`tun` + `mixed` inbound with `auto_route`, `strict_route`, IPv4+IPv6, and
+/// DNS hijacking).
 class ConfigBuilder {
   const ConfigBuilder();
+
+  static const tunAddressIpv4 = '172.19.0.1/30';
+  static const tunAddressIpv6 = 'fdfe:dcba:9876::1/126';
 
   Map<String, dynamic> build({
     required ProxyNode node,
     required AppSettings settings,
     required String cacheDir,
   }) {
+    final isTun = settings.connectionMode == ConnectionMode.tun;
     return {
       'log': {'level': settings.logLevel, 'timestamp': true},
       'experimental': {
@@ -25,6 +32,18 @@ class ConfigBuilder {
       },
       'dns': _dns(settings),
       'inbounds': [
+        if (isTun)
+          {
+            'type': 'tun',
+            'tag': 'tun-in',
+            'address': [tunAddressIpv4, tunAddressIpv6],
+            'mtu': 1500,
+            'auto_route': true,
+            'strict_route': true,
+            'stack': 'mixed',
+            'sniff': true,
+            'sniff_override_destination': false,
+          },
         {
           'type': 'mixed',
           'tag': 'mixed-in',
@@ -165,6 +184,8 @@ class ConfigBuilder {
         'final': 'remote',
         'strategy': 'prefer_ipv4',
         'disable_cache': false,
+        if (settings.connectionMode == ConnectionMode.tun)
+          'independent_cache': true,
       };
 
   // --- Route ---
@@ -221,6 +242,34 @@ class ConfigBuilder {
       'final': finalOut,
       'auto_detect_interface': true,
     };
+  }
+
+  /// Tests whether [processPath] (full executable path or process name)
+  /// matches any entry in [perAppApps] using the exact same rules as
+  /// [_perAppRule]. Used by helper-process diagnostics.
+  static bool matchesPerAppSelection(
+    String processPath,
+    Iterable<String> perAppApps,
+  ) {
+    final baseName = processPath.contains('/')
+        ? processPath.substring(processPath.lastIndexOf('/') + 1)
+        : (processPath.contains('\\')
+            ? processPath.substring(processPath.lastIndexOf('\\') + 1)
+            : processPath);
+    for (final raw in perAppApps) {
+      final entry = raw.trim();
+      if (entry.isEmpty) continue;
+      if (entry.contains('/')) {
+        final re = RegExp('^${RegExp.escape(entry)}/');
+        if (re.hasMatch(processPath)) return true;
+      } else {
+        if (baseName.toLowerCase() == entry.toLowerCase() ||
+            processPath.toLowerCase() == entry.toLowerCase()) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// Builds the per-app route rule, or null when no apps are set.

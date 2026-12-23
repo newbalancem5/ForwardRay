@@ -3,10 +3,11 @@ import '../../../proxy/domain/repositories/node_repository.dart';
 import '../entities/subscription.dart';
 import '../repositories/subscription_repository.dart';
 
-/// Fetches a subscription, replaces the nodes belonging to it and updates its
-/// metadata. Returns the refreshed subscription + full node lists.
+/// Fetches a subscription, replaces the nodes belonging to it (deduplicating
+/// by [ProxyNode.dedupeKey]) and updates its quota/expiry metadata.
 class UpdateSubscription {
-  const UpdateSubscription(this._subRepo, this._nodeRepo, {DateTime Function()? now})
+  const UpdateSubscription(this._subRepo, this._nodeRepo,
+      {DateTime Function()? now})
       : _now = now ?? DateTime.now;
 
   final SubscriptionRepository _subRepo;
@@ -25,13 +26,33 @@ class UpdateSubscription {
 
     final nodes = await _nodeRepo.getNodes();
     final kept = nodes.where((n) => n.subscriptionId != subscriptionId).toList();
-    final nextNodes = [...kept, ...fetched];
+    // Preserve favorite flags across refreshes by matching dedupeKey.
+    final prevFavorites = {
+      for (final n in nodes)
+        if (n.isFavorite) n.dedupeKey,
+    };
+    final seen = kept.map((n) => n.dedupeKey).toSet();
+    final uniqueFetched = <ProxyNode>[];
+    for (final n in fetched.nodes) {
+      if (seen.add(n.dedupeKey)) {
+        uniqueFetched.add(
+          prevFavorites.contains(n.dedupeKey) ? n.copyWith(isFavorite: true) : n,
+        );
+      }
+    }
+
+    final nextNodes = [...kept, ...uniqueFetched];
     await _nodeRepo.saveNodes(nextNodes);
 
     final nextSubs = [...subs];
     nextSubs[idx] = sub.copyWith(
       lastUpdated: _now(),
-      nodeCount: fetched.length,
+      nodeCount: uniqueFetched.length,
+      uploadBytes: fetched.uploadBytes,
+      downloadBytes: fetched.downloadBytes,
+      totalBytes: fetched.totalBytes,
+      expireAt: fetched.expireAt,
+      updateIntervalHours: fetched.updateIntervalHours,
     );
     await _subRepo.saveSubscriptions(nextSubs);
 

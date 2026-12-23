@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -152,6 +149,108 @@ abstract class AppLocalizations {
   /// **'Connecting…'**
   String get connecting;
 
+  /// No description provided for @disconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnecting…'**
+  String get disconnecting;
+
+  /// No description provided for @reconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting…'**
+  String get reconnecting;
+
+  /// No description provided for @compactWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact window'**
+  String get compactWindow;
+
+  /// No description provided for @fullWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Full window'**
+  String get fullWindow;
+
+  /// No description provided for @hideAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide IP'**
+  String get hideAddress;
+
+  /// No description provided for @showAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Show IP'**
+  String get showAddress;
+
+  /// No description provided for @checkAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Check IP'**
+  String get checkAddress;
+
+  /// No description provided for @checkAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the external IP and country of ForwardRay via ipwho.is. Other apps may use different routes.'**
+  String get checkAddressHint;
+
+  /// No description provided for @addressFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'IP unavailable'**
+  String get addressFailed;
+
+  /// No description provided for @checkingAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking IP…'**
+  String get checkingAddress;
+
+  /// No description provided for @lastMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 60 seconds'**
+  String get lastMinute;
+
+  /// No description provided for @sessionTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Session duration'**
+  String get sessionTime;
+
+  /// No description provided for @previousTotals.
+  ///
+  /// In en, this message translates to:
+  /// **'Last session'**
+  String get previousTotals;
+
+  /// No description provided for @startProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting proxy'**
+  String get startProxy;
+
+  /// No description provided for @stopProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping proxy'**
+  String get stopProxy;
+
+  /// No description provided for @retryConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry connection'**
+  String get retryConnection;
+
+  /// No description provided for @directMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct connection'**
+  String get directMode;
+
   /// No description provided for @statusConnected.
   ///
   /// In en, this message translates to:
@@ -181,6 +280,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap to disconnect'**
   String get tapToDisconnect;
+
+  /// No description provided for @tapToCancelReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to cancel reconnect'**
+  String get tapToCancelReconnect;
+
+  /// No description provided for @cancelReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel reconnect'**
+  String get cancelReconnect;
+
+  /// No description provided for @reconnectingIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting (attempt {attempt}/{total}) in {seconds}s…'**
+  String reconnectingIn(int attempt, int total, int seconds);
+
+  /// No description provided for @reconnectingAttempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting (attempt {attempt}/{total})…'**
+  String reconnectingAttempt(int attempt, int total);
+
+  /// No description provided for @serverUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Server is unreachable or cannot access the internet'**
+  String get serverUnreachable;
+
+  /// No description provided for @coreExitedUnexpectedly.
+  ///
+  /// In en, this message translates to:
+  /// **'sing-box exited unexpectedly (code {code})'**
+  String coreExitedUnexpectedly(int code);
 
   /// No description provided for @selectedServer.
   ///
@@ -692,6 +827,18 @@ abstract class AppLocalizations {
   /// **'Auto-connect on launch'**
   String get autoConnect;
 
+  /// No description provided for @autoReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-reconnect'**
+  String get autoReconnect;
+
+  /// No description provided for @autoReconnectDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically reconnect if the core exits or the network changes'**
+  String get autoReconnectDesc;
+
   /// No description provided for @settingsNetwork.
   ///
   /// In en, this message translates to:
@@ -805,6 +952,504 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete subscription \"{name}\"? Its servers will be removed too.'**
   String confirmDeleteSub(String name);
+
+  /// No description provided for @connectionModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection mode'**
+  String get connectionModeTitle;
+
+  /// No description provided for @connectionModeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'How ForwardRay intercepts system traffic'**
+  String get connectionModeDesc;
+
+  /// No description provided for @connModeProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'System proxy'**
+  String get connModeProxy;
+
+  /// No description provided for @connModeTun.
+  ///
+  /// In en, this message translates to:
+  /// **'TUN (all apps)'**
+  String get connModeTun;
+
+  /// No description provided for @connModeTunNote.
+  ///
+  /// In en, this message translates to:
+  /// **'TUN captures apps and helper processes that ignore the OS proxy (requests administrator permission once per session).'**
+  String get connModeTunNote;
+
+  /// No description provided for @elevationCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Administrator permission is required for TUN mode'**
+  String get elevationCancelled;
+
+  /// No description provided for @killSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill Switch'**
+  String get killSwitchTitle;
+
+  /// No description provided for @killSwitchDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep non-VPN traffic blocked if sing-box crashes or the network drops while reconnecting'**
+  String get killSwitchDesc;
+
+  /// No description provided for @killSwitchActiveBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill Switch is active — non-VPN traffic is blocked'**
+  String get killSwitchActiveBanner;
+
+  /// No description provided for @disableKillSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable'**
+  String get disableKillSwitch;
+
+  /// No description provided for @routingProfilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing profiles'**
+  String get routingProfilesTitle;
+
+  /// No description provided for @routingProfilesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'One-click presets for work, browser, games or all apps'**
+  String get routingProfilesDesc;
+
+  /// No description provided for @profileAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All apps'**
+  String get profileAll;
+
+  /// No description provided for @profileWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get profileWork;
+
+  /// No description provided for @profileBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get profileBrowser;
+
+  /// No description provided for @profileGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games'**
+  String get profileGames;
+
+  /// No description provided for @saveProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Save current'**
+  String get saveProfile;
+
+  /// No description provided for @profileNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile name'**
+  String get profileNameHint;
+
+  /// No description provided for @profileApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile \"{name}\" applied'**
+  String profileApplied(String name);
+
+  /// No description provided for @perAppTunNote.
+  ///
+  /// In en, this message translates to:
+  /// **'In TUN mode, all sockets of selected apps — including child helpers such as language_server — are intercepted at the network level.'**
+  String get perAppTunNote;
+
+  /// No description provided for @appDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Process diagnostics'**
+  String get appDiagnostics;
+
+  /// No description provided for @appDiagnosticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Helper processes: {app}'**
+  String appDiagnosticsTitle(String app);
+
+  /// No description provided for @appDiagnosticsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No running processes found for this app. Launch the app and refresh.'**
+  String get appDiagnosticsEmpty;
+
+  /// No description provided for @appDiagnosticsProxyWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running in System Proxy mode with no traffic seen by sing-box. Child helpers may be bypassing the proxy — switch to TUN mode.'**
+  String get appDiagnosticsProxyWarning;
+
+  /// No description provided for @routeEffectiveProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy'**
+  String get routeEffectiveProxy;
+
+  /// No description provided for @routeEffectiveDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get routeEffectiveDirect;
+
+  /// No description provided for @routeEffectiveMixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed'**
+  String get routeEffectiveMixed;
+
+  /// No description provided for @routeEffectiveUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'No traffic'**
+  String get routeEffectiveUnknown;
+
+  /// No description provided for @ruleMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule matched'**
+  String get ruleMatched;
+
+  /// No description provided for @ruleNotMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Not matched'**
+  String get ruleNotMatched;
+
+  /// No description provided for @networkDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Network check'**
+  String get networkDiagnostics;
+
+  /// No description provided for @networkDiagnosticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'IPv4 / IPv6 / DNS / Exit Country'**
+  String get networkDiagnosticsTitle;
+
+  /// No description provided for @runCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Run check'**
+  String get runCheck;
+
+  /// No description provided for @checking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get checking;
+
+  /// No description provided for @ipv4Address.
+  ///
+  /// In en, this message translates to:
+  /// **'IPv4'**
+  String get ipv4Address;
+
+  /// No description provided for @ipv6Address.
+  ///
+  /// In en, this message translates to:
+  /// **'IPv6'**
+  String get ipv6Address;
+
+  /// No description provided for @ipv6NotDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not reachable (no IPv6 leak)'**
+  String get ipv6NotDetected;
+
+  /// No description provided for @exitCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit country'**
+  String get exitCountry;
+
+  /// No description provided for @dnsResolver.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS resolver'**
+  String get dnsResolver;
+
+  /// No description provided for @ispLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'ISP'**
+  String get ispLabel;
+
+  /// No description provided for @notAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get notAvailable;
+
+  /// No description provided for @activeConnectionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live app routes'**
+  String get activeConnectionsTitle;
+
+  /// No description provided for @noActiveConnections.
+  ///
+  /// In en, this message translates to:
+  /// **'No active connections yet'**
+  String get noActiveConnections;
+
+  /// No description provided for @refresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get refresh;
+
+  /// No description provided for @searchServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Search servers…'**
+  String get searchServers;
+
+  /// No description provided for @favoritesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get favoritesOnly;
+
+  /// No description provided for @sortManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get sortManual;
+
+  /// No description provided for @sortLatency.
+  ///
+  /// In en, this message translates to:
+  /// **'Latency'**
+  String get sortLatency;
+
+  /// No description provided for @sortName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get sortName;
+
+  /// No description provided for @sortCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Country'**
+  String get sortCountry;
+
+  /// No description provided for @selectBestServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Best server'**
+  String get selectBestServer;
+
+  /// No description provided for @bestServerSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected fastest server: {name} ({ms} ms)'**
+  String bestServerSelected(String name, int ms);
+
+  /// No description provided for @noReachableServer.
+  ///
+  /// In en, this message translates to:
+  /// **'No reachable servers found'**
+  String get noReachableServer;
+
+  /// No description provided for @setAsBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as backup server'**
+  String get setAsBackup;
+
+  /// No description provided for @clearBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove backup role'**
+  String get clearBackup;
+
+  /// No description provided for @backupServerBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup'**
+  String get backupServerBadge;
+
+  /// No description provided for @importFromFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from file…'**
+  String get importFromFile;
+
+  /// No description provided for @importFromQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from QR image…'**
+  String get importFromQr;
+
+  /// No description provided for @qrDecodeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not decode a QR code from this image'**
+  String get qrDecodeFailed;
+
+  /// No description provided for @serversAddedWithDupes.
+  ///
+  /// In en, this message translates to:
+  /// **'{added} added, {duplicates} duplicate(s) skipped'**
+  String serversAddedWithDupes(int added, int duplicates);
+
+  /// No description provided for @addToFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get addToFavorites;
+
+  /// No description provided for @removeFromFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get removeFromFavorites;
+
+  /// No description provided for @trafficUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Used {used} of {total}'**
+  String trafficUsed(String used, String total);
+
+  /// No description provided for @trafficRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining: {remaining}'**
+  String trafficRemaining(String remaining);
+
+  /// No description provided for @expiresOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires: {date}'**
+  String expiresOn(String date);
+
+  /// No description provided for @subscriptionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired ({date})'**
+  String subscriptionExpired(String date);
+
+  /// No description provided for @autoUpdateInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-update'**
+  String get autoUpdateInterval;
+
+  /// No description provided for @autoUpdateOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get autoUpdateOff;
+
+  /// No description provided for @everyHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {hours}h'**
+  String everyHours(int hours);
+
+  /// No description provided for @autoFailover.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup server failover'**
+  String get autoFailover;
+
+  /// No description provided for @autoFailoverDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to a backup server if auto-reconnect fails'**
+  String get autoFailoverDesc;
+
+  /// No description provided for @notifyOnDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect notifications'**
+  String get notifyOnDisconnect;
+
+  /// No description provided for @notifyOnDisconnectDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a system notification if the VPN drops unexpectedly'**
+  String get notifyOnDisconnectDesc;
+
+  /// No description provided for @globalHotkey.
+  ///
+  /// In en, this message translates to:
+  /// **'Global connect hotkey (⌘⇧V)'**
+  String get globalHotkey;
+
+  /// No description provided for @globalHotkeyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle VPN from any application'**
+  String get globalHotkeyDesc;
+
+  /// No description provided for @settingsBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings backup'**
+  String get settingsBackupTitle;
+
+  /// No description provided for @settingsBackupDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Export or import preferences, routing rules and profiles without any secrets'**
+  String get settingsBackupDesc;
+
+  /// No description provided for @exportBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy backup JSON'**
+  String get exportBackup;
+
+  /// No description provided for @importBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Import backup…'**
+  String get importBackup;
+
+  /// No description provided for @backupCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret-free backup copied to clipboard'**
+  String get backupCopied;
+
+  /// No description provided for @backupImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings backup imported'**
+  String get backupImported;
+
+  /// No description provided for @backupImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid backup JSON'**
+  String get backupImportFailed;
+
+  /// No description provided for @importBackupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste ForwardRay backup JSON here'**
+  String get importBackupHint;
 }
 
 class _AppLocalizationsDelegate
